@@ -51,7 +51,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel
 
-from app import errors, monitoring, paywall, ratelimit, token_box
+from app import errors, geo_pricing, monitoring, paywall, ratelimit, token_box
 from app.db import get_supabase
 from app.library_starter import get_starter_library
 from app.style_guide import get_style_guide
@@ -434,6 +434,7 @@ async def _add_consent_script(request: Request, response):
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     """En-têtes de sécurité sur toutes les réponses (anti-clickjacking, anti-sniffing, HTTPS forcé)."""
+    geo_pricing.set_country(geo_pricing.country_of(request.headers))  # prix du pays : lu par plan_prices()
     response = await call_next(request)
     response = await _add_consent_script(request, response)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -1080,9 +1081,11 @@ def pricing_page(request: Request):
         if prices["hasYearly"]:
             cards += plan_card("yearly", tt("pw_plan_yearly"), prices["yearly"], tt("pw_per_year"), True, save_text)
         grid_class = "grid-cols-2 max-w-2xl" if prices["hasYearly"] else "grid-cols-1 max-w-xs"
+        geo_note = f'<p class="text-center text-xs text-slate-500 mt-6">{tt("pw_geo_note")}</p>' if prices["tier"] > 1 else ""
         plans_html = f"""
           <div class="grid {grid_class} gap-4 sm:gap-6 mx-auto">{cards}
           </div>
+          {geo_note}
           <p class="text-center text-xs text-slate-400 mt-6">{tt("pw_cancel_anytime")}</p>"""
     else:
         plans_html = f'<p class="text-center text-lg font-bold text-blue-600">{tt("pricing_pro_price")}</p>'

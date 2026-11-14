@@ -36,7 +36,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import errors, ratelimit
+from app import errors, geo_pricing, ratelimit
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
@@ -100,23 +100,31 @@ def _env(name: str) -> str:
     return os.getenv(name, "").strip()
 
 
+def geo_checkout_ready() -> bool:
+    """
+    Paiement au prix du pays : le serveur crée lui-même le plan Whop au bon montant (plan « en ligne » du lien de
+    paiement). Il faut pour cela la clé d'API, l'entreprise ET le produit Whop ; sinon on reste sur les liens fixes
+    (WHOP_CHECKOUT_URL...), dont le prix est celui du plan créé à la main dans Whop.
+    """
+    return bool(geo_pricing.enabled() and _env("WHOP_API_KEY") and _env("WHOP_COMPANY_ID") and _env("WHOP_PRODUCT_ID"))
+
+
 def plan_prices() -> dict:
     """
-    Prix affichés dans l'application (réglables sans toucher au code, via les variables d'environnement
-    WIL_PRICE_MONTHLY, WIL_PRICE_YEARLY, WIL_PRICE_CURRENCY). Ils doivent correspondre aux plans créés dans Whop.
+    Prix affichés (réglables sans toucher au code : voir app/geo_pricing.py). Selon le pays du visiteur quand le
+    paiement au prix du pays est actif ; sinon le tarif plein, qui doit alors correspondre aux plans créés dans Whop.
     """
-    try:
-        monthly = float(os.getenv("WIL_PRICE_MONTHLY", "10"))
-        yearly = float(os.getenv("WIL_PRICE_YEARLY", "30"))
-    except ValueError:
-        monthly, yearly = 10.0, 30.0
+    geo = geo_checkout_ready()
+    tier = geo_pricing.tier_for(geo_pricing.current_country()) if geo else 1
+    monthly, yearly = geo_pricing.prices_for(tier)
     currency = os.getenv("WIL_PRICE_CURRENCY", "€")
     save_pct = max(0, round(100 * (1 - yearly / (monthly * 12)))) if monthly > 0 else 0
     return {
         "monthly": f"{monthly:g} {currency}",
         "yearly": f"{yearly:g} {currency}",
         "savePct": save_pct,
-        "hasYearly": bool(_env("WHOP_CHECKOUT_URL_YEARLY")),
+        "hasYearly": geo or bool(_env("WHOP_CHECKOUT_URL_YEARLY")),
+        "tier": tier,  # 1 = tarif plein ; 2 à 4 = prix adapté au pays (un message l'indique au visiteur)
     }
 
 
@@ -188,6 +196,47 @@ def _diag_slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:80]
 
 
+WHOP_PLANS_URL = "https://api.whop.com/api/v1/plans"
+_plan_paid_cache: dict[str, bool] = {}
+
+
+def _any_price_positive(plan: dict) -> bool | None:
+    """Vrai/faux si le plan indique ses prix (un plan gratuit n'en a pas), None si l'information manque."""
+    known = [plan[f] for f in ("initial_price", "renewal_price") if isinstance(plan.get(f), (int, float))]
+    return any(price > 0 for price in known) if known else None
+
+
+async def _plan_counts_as_paid(plan: dict, allowed: set[str]) -> bool:
+    """
+    Un abonnement compte-t-il comme payant ? Sans liste de plans (WHOP_PLAN_IDS) : oui. Avec liste : seulement
+    les plans listés, SAUF avec le paiement au prix du pays, où chaque palier est un plan créé par le serveur
+    (identifiant inconnu d'avance) : on le reconnaît alors à son prix (> 0), pour qu'un accès gratuit ne compte pas.
+    """
+    if not allowed:
+        return True
+    plan_id = plan.get("id")
+    if plan_id in allowed:
+        return True
+    if not plan_id or not geo_checkout_ready():
+        return False
+    paid = _any_price_positive(plan)
+    if paid is None:
+        paid = _plan_paid_cache.get(plan_id)
+    if paid is None:
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.get(f"{WHOP_PLANS_URL}/{plan_id}", headers=_whop_headers())
+            if response.status_code == 200:
+                paid = _any_price_positive(response.json())
+        except Exception as exc:
+            print(f"[paywall] lecture du plan impossible : {exc!r}")
+        if paid is None:
+            # Impossible de savoir : on ne bloque pas un client qui a peut-être payé (le produit est déjà filtré).
+            return True
+        _plan_paid_cache[plan_id] = paid
+    return paid
+
+
 async def _whop_membership_call(user_id: str) -> tuple[bool, str | None, dict]:
     """
     Interroge Whop : ce compte a-t-il un abonnement valide ?
@@ -240,7 +289,7 @@ async def _whop_membership_call(user_id: str) -> tuple[bool, str | None, dict]:
         if product_id and row["product"] != product_id:
             row["why"] = "product-mismatch"
             continue
-        if allowed_plans and plan_id not in allowed_plans:
+        if not await _plan_counts_as_paid(membership.get("plan") or {}, allowed_plans):
             row["why"] = "plan-not-in-WHOP_PLAN_IDS"
             continue
         return True, membership.get("manage_url"), {"http": 200, "error": None}
@@ -609,6 +658,18 @@ async def logout():
     return response
 
 
+@router.get("/api/pricing")
+def pricing_info(request: Request):
+    """Prix proposés à CE visiteur (selon son pays) : sert à l'affichage et au diagnostic. Aucune donnée personnelle."""
+    country = geo_pricing.country_of(request.headers)
+    prices = plan_prices()
+    return JSONResponse(
+        content={"country": country or None, "tier": prices["tier"], "monthly": prices["monthly"], "yearly": prices["yearly"],
+                 "geo_checkout": geo_checkout_ready()},
+        headers={"Cache-Control": "no-store", "Vary": "CF-IPCountry"},
+    )
+
+
 # ----------------------------------------------------------------- parcours d'abonnement
 def _plan_id_from_link(url: str) -> str:
     """Identifiant du plan (plan_...) extrait du lien de paiement configuré : pas de variable de plus à gérer."""
@@ -620,24 +681,55 @@ def _whop_headers() -> dict:
     return {"Authorization": f"Bearer {_env('WHOP_API_KEY')}"}
 
 
-async def create_checkout_link(plan_id: str, redirect_url: str, ref: str) -> tuple[str, str, str]:
+def inline_plan_body(plan: str, tier: int) -> dict:
+    """Plan Whop « en ligne » au prix du palier : mensuel (30 jours) ou annuel (365 jours), en euros, caché de la boutique."""
+    price = geo_pricing.amount(tier, plan)
+    label = "annuel" if plan == "yearly" else "mensuel"
+    return {
+        "company_id": _env("WHOP_COMPANY_ID"),
+        "product_id": _env("WHOP_PRODUCT_ID"),
+        "currency": geo_pricing.CURRENCY_CODE,
+        "plan_type": "renewal",
+        "initial_price": price,
+        "renewal_price": price,
+        "billing_period": 365 if plan == "yearly" else 30,
+        "title": f"Wil App Pro {label} (palier {tier})",
+        "visibility": "hidden",
+    }
+
+
+def _same_price(a, b) -> bool:
+    try:
+        return abs(float(a) - float(b)) < 0.005
+    except (TypeError, ValueError):
+        return False
+
+
+async def create_checkout_link(
+    plan_id: str, redirect_url: str, ref: str, inline_plan: dict | None = None, extra_metadata: dict | None = None
+) -> tuple[str, str, str]:
     """
     Crée, côté Whop, un lien de paiement PROPRE à ce visiteur : il porte notre identifiant (metadata) et ramène
     automatiquement le client sur notre site après le paiement. Renvoie (adresse de paiement, id du lien),
     ou ("", "") si Whop refuse (permissions de la clé, réseau...) : l'appelant se replie alors sur le lien fixe.
     Le 3e élément est la raison (mots courts, sans secret) : « ok » ou par ex. « 403-missing-permission... ».
+
+    Avec `inline_plan` (prix du pays), le plan est créé à la volée au bon montant au lieu de réutiliser `plan_id` ;
+    le prix que Whop confirme doit être celui demandé, sinon on ne renvoie AUCUN lien (« price-mismatch ») : le
+    client ne doit jamais payer autre chose que ce qui lui a été affiché.
     """
     if not _env("WHOP_API_KEY"):
         return "", "", "no-api-key"
-    if not plan_id:
+    if not plan_id and not inline_plan:
         return "", "", "no-plan-id"
+    body: dict = {"redirect_url": redirect_url, "metadata": {"wil_ref": ref, **(extra_metadata or {})}}
+    if inline_plan:
+        body["plan"] = inline_plan
+    else:
+        body["plan_id"] = plan_id
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            response = await client.post(
-                WHOP_CHECKOUT_CONFIG_URL,
-                headers=_whop_headers(),
-                json={"plan_id": plan_id, "redirect_url": redirect_url, "metadata": {"wil_ref": ref}},
-            )
+            response = await client.post(WHOP_CHECKOUT_CONFIG_URL, headers=_whop_headers(), json=body)
     except Exception as exc:
         print(f"[paywall] création du lien de paiement impossible : {exc!r}")
         return "", "", "network"
@@ -657,6 +749,12 @@ async def create_checkout_link(plan_id: str, redirect_url: str, ref: str) -> tup
         config_id = str(data["id"])
     except Exception:
         return "", "", "bad-response"
+    if inline_plan:
+        confirmed = data.get("plan") if isinstance(data.get("plan"), dict) else {}
+        for field in ("initial_price", "renewal_price"):
+            if field in confirmed and not _same_price(confirmed[field], inline_plan[field]):
+                print(f"[paywall] prix confirmé par Whop ({field}={confirmed[field]}) différent du prix demandé ({inline_plan[field]})")
+                return "", "", "price-mismatch"
     if url.startswith("/"):
         url = "https://whop.com" + url
     return (url, config_id, "ok") if url.startswith("https://") else ("", "", "bad-url")
@@ -763,16 +861,31 @@ async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", d
     if not ent["paywall"] or ent["subscribed"]:
         return RedirectResponse(target)
     ratelimit.check(request, "subscribe", 20)
-    static_link = _env("WHOP_CHECKOUT_URL_YEARLY") if plan == "yearly" else ""
-    static_link = static_link or _env("WHOP_CHECKOUT_URL")
-    if not static_link:
-        raise HTTPException(status_code=503, detail="Les abonnements ne sont pas encore disponibles.")
     redirect_url = f"{_site_url()}/subscribe/done?to={quote(target, safe='')}"
     ref = secrets.token_urlsafe(12)
-    link, config_id, reason = await create_checkout_link(_plan_id_from_link(static_link), redirect_url, ref)
-    response = RedirectResponse(link or static_link)
-    # Indicateur de diagnostic (aucun secret) : montre si le lien personnalisé a pu être créé, et sinon pourquoi.
-    response.headers["X-Wil-Checkout"] = "personalized" if link else f"fallback-{reason}"
+    if geo_checkout_ready():
+        # Prix du pays : recalculé ici d'après le pays détecté (jamais d'après le navigateur), puis plan créé à ce montant.
+        country = geo_pricing.country_of(request.headers)
+        tier = geo_pricing.tier_for(country)
+        link, config_id, reason = await create_checkout_link(
+            "", redirect_url, ref, inline_plan=inline_plan_body(plan, tier),
+            extra_metadata={"wil_tier": str(tier), "wil_country": country or "?", "wil_plan": plan},
+        )
+        if not link:
+            # Pas de repli sur un lien fixe : son prix pourrait différer de celui affiché.
+            print(f"[paywall] paiement au prix du pays impossible ({reason})")
+            raise HTTPException(status_code=503, detail="Le paiement n'est pas disponible pour le moment. Réessaie dans quelques minutes.")
+        response = RedirectResponse(link)
+        response.headers["X-Wil-Checkout"] = f"geo-tier{tier}"
+    else:
+        static_link = _env("WHOP_CHECKOUT_URL_YEARLY") if plan == "yearly" else ""
+        static_link = static_link or _env("WHOP_CHECKOUT_URL")
+        if not static_link:
+            raise HTTPException(status_code=503, detail="Les abonnements ne sont pas encore disponibles.")
+        link, config_id, reason = await create_checkout_link(_plan_id_from_link(static_link), redirect_url, ref)
+        response = RedirectResponse(link or static_link)
+        # Indicateur de diagnostic (aucun secret) : montre si le lien personnalisé a pu être créé, et sinon pourquoi.
+        response.headers["X-Wil-Checkout"] = "personalized" if link else f"fallback-{reason}"
     if diag:  # ?diag=1 : teste aussi la permission de LIRE les paiements (sans aucun secret ni donnée de client)
         try:
             async with httpx.AsyncClient(timeout=15) as client:
@@ -956,7 +1069,9 @@ def _read_paid_event(payload: dict) -> dict | None:
         return None
     allowed = {x.strip() for x in _env("WHOP_PLAN_IDS").split(",") if x.strip()}
     plan_id = (data.get("plan") or {}).get("id")
-    if allowed and plan_id and plan_id not in allowed:
+    # Avec le prix du pays, les plans sont créés à la volée (identifiant inconnu d'avance) : le marqueur `wil_ref`
+    # de NOTRE lien de paiement suffit alors à prouver que le paiement est le nôtre.
+    if allowed and plan_id and plan_id not in allowed and not (ref and geo_checkout_ready()):
         return None
     return {"uid": str(uid), "email": str(user.get("email") or ""), "config": str(config), "ref": str(ref or _known_configs.get(config, ""))}
 
@@ -1067,7 +1182,7 @@ function wilPwActions(returnPath) {
   } else {
     html += card('monthly', WIL_PW.planMonthly, P.monthly, WIL_PW.perMonth, true, '');
   }
-  return html + '</div><p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
+  return html + '</div>' + (P.tier > 1 ? '<p class="wilpw-note">' + wilPwEsc(WIL_PW.geoNote) + '</p>' : '') + '<p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
     '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/done?to=' + encodeURIComponent(returnPath)) + '">' + wilPwEsc(WIL_PW.have) + '</a>';
 }
 // Carte gratuite (points forts) : lisible par tous, au-dessus des sections verrouillées.
@@ -1146,6 +1261,7 @@ def ui_js(tt) -> str:
         "save": tt("pw_save"),
         "best": tt("pw_best_value"),
         "cancel": tt("pw_cancel_anytime"),
+        "geoNote": tt("pw_geo_note"),
         "plans": plan_prices(),
         "feats": [tt("pw_pro_feat1"), tt("pw_pro_feat2"), tt("pw_pro_feat3")],
         "choose": tt("pw_choose"),
