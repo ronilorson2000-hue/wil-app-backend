@@ -289,7 +289,8 @@ async def _whop_membership_call(user_id: str) -> tuple[bool, str | None, dict]:
         if product_id and row["product"] != product_id:
             row["why"] = "product-mismatch"
             continue
-        if not await _plan_counts_as_paid(membership.get("plan") or {}, allowed_plans):
+        plan = {"id": plan_id, **{f: (membership.get("plan") or {}).get(f, membership.get(f)) for f in ("initial_price", "renewal_price")}}
+        if not await _plan_counts_as_paid(plan, allowed_plans):
             row["why"] = "plan-not-in-WHOP_PLAN_IDS"
             continue
         return True, membership.get("manage_url"), {"http": 200, "error": None}
