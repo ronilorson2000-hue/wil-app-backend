@@ -2864,6 +2864,11 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
                class="block w-full mt-6 py-4 rounded-xl bg-blue-600 text-white text-center font-bold text-lg shadow-md hover:bg-violet-600 transition">
               🔗 {tt("hero_cta")}
             </a>
+            <div style="position:sticky;bottom:16px;text-align:right;height:0;overflow:visible;pointer-events:none;">
+              <button id="copy-report-btn" type="button" onclick="copyReport()" title="{tt("copy_report")}" aria-label="{tt("copy_report")}"
+                      style="pointer-events:auto;position:relative;top:-44px;width:44px;height:44px;border-radius:9999px;border:0;background:#2563EB;color:#fff;font-size:20px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(37,99,235,0.35);transition:background 0.15s ease;"
+                      onmouseover="this.style.background='#7C3AED'" onmouseout="this.style.background='#2563EB'">📋</button>
+            </div>
             </div>
           </div>
 
@@ -2899,6 +2904,63 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
           let alreadyPublished = null;
           let currentAnalysisId = null;
           let currentReportId = '';
+          let currentReport = null;
+          const NL = String.fromCharCode(10);
+          const RT = {{
+            title: "{tt("results_smart_insights")}", score: "{tt("results_viral_potential")}", niche: "{tt("results_niche_label")}",
+            caption: "{tt("results_caption_label")}", hook: "{tt("tool_video_hook_real")}", strengths: "{tt("dash_strengths")}",
+            weaknesses: "{tt("tool_video_weaknesses")}", actions: "{tt("tool_video_to_break_through")}",
+            rewrites: "{tt("res_rewrites_title")}", plan: "{tt("res_plan_title")}", cats: "{tt("results_categories_title")}",
+            timeline: "{tt("res_timeline_title")}", policy: "{tt("results_policy_title")}", est: "{tt("est_title")}"
+          }};
+
+          // Le rapport affiché, en texte brut (à coller dans une note, un message, un document…).
+          function reportToText(d) {{
+            const out = [];
+            const section = function (title, lines) {{
+              const rows = (lines || []).filter(Boolean);
+              if (rows.length) {{ out.push('', title.toUpperCase(), rows.join(NL)); }}
+            }};
+            const bullets = function (list) {{ return (list || []).map(function (x) {{ return '• ' + x; }}); }};
+            out.push('WIL APP — ' + RT.title);
+            out.push(RT.score + ' : ' + (d.virality_score != null ? d.virality_score : 0) + '/100');
+            if (d.score_basis) out.push(d.score_basis);
+            section(RT.niche, [d.niche]);
+            section('Hashtags', [(d.suggested_hashtags || []).map(function (h) {{ return '#' + h; }}).join(' ')]);
+            section(RT.caption, [d.suggested_caption]);
+            section(RT.hook, [(d.hook_excerpt ? '« ' + d.hook_excerpt + ' »' : '') + (d.hook_type ? ' — ' + d.hook_type : '')]);
+            section(RT.strengths, bullets(d.strengths));
+            section(RT.weaknesses, bullets(d.weaknesses));
+            section(RT.actions, bullets(d.action_plan));
+            section(RT.rewrites, (d.hook_rewrites || []).map(function (r) {{ return '• « ' + r + ' »'; }}));
+            section(RT.plan, (d.shooting_plan || []).map(function (x, i) {{ return (i + 1) + '. ' + x; }}));
+            const cats = d.category_scores || {{}};
+            section(RT.cats, Object.keys(CAT_LABELS).filter(function (k) {{ return cats[k]; }}).map(function (k) {{
+              const c = cats[k];
+              return (CAT_LABELS[k] || k) + ' : ' + c.score + '/100' + (c.comment ? NL + '  ' + c.comment : '') +
+                (c.tip ? NL + '  ' + TIP_LABEL + ' : ' + c.tip : '') + (c.example ? NL + '  ' + EXAMPLE_LABEL + ' : ' + c.example : '');
+            }}));
+            section(RT.timeline, (d.timeline || []).map(function (t) {{
+              return (PHASE_LABELS[t.phase] || t.phase) + (t.moment ? ' (' + t.moment + ')' : '') + ' [' + (VERDICT_LABELS[t.verdict] || '') + '] : ' +
+                t.what_happens + (t.advice ? NL + '  → ' + t.advice : '');
+            }}));
+            if (d.policy_check && d.policy_check.status === 'risk') section(RT.policy, bullets(d.policy_check.issues));
+            if (d.estimate && d.estimate.basis) section(RT.est, [d.estimate.basis]);
+            return out.join(NL);
+          }}
+
+          function copyReport() {{
+            if (!currentReport) return;
+            const btn = document.getElementById('copy-report-btn');
+            const done = function () {{
+              btn.textContent = '✓';
+              setTimeout(function () {{ btn.textContent = '📋'; }}, 1600);
+            }};
+            const text = reportToText(currentReport);
+            if (navigator.clipboard && navigator.clipboard.writeText) {{
+              navigator.clipboard.writeText(text).then(done).catch(function () {{}});
+            }}
+          }}
           const IMPROVE_LABELS = {{ btn: "{tt("improve_btn")}", loading: "{tt("improve_loading")}" }};
           const IMPROVED_KEY = 'wilImproved';
 
@@ -3304,6 +3366,7 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
           function renderResults(data, silent) {{
             switchTab('stats');  // le rapport s'ouvre directement sur les statistiques
             currentReportId = data.report_id || wilUnlockId() || '';
+            currentReport = data;
             // Le bouton n'a de sens que s'il y a un script à corriger (vidéo avec paroles, analyse récente).
             document.getElementById('improve-block').classList.toggle('hidden', !(currentReportId && data.spoken_script));
             const savedImproved = improvedRead()[currentReportId];
