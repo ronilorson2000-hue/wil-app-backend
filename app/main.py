@@ -2843,12 +2843,21 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
             </div>
 
             <div id="improve-block" class="mt-6 hidden">
-              <p class="text-sm text-slate-500 text-center mb-2">{tt("improve_hint")}</p>
-              <button id="improve-btn" type="button" onclick="improveScript()"
-                      class="block w-full py-4 rounded-xl bg-blue-600 text-white text-center font-bold text-lg shadow-md hover:bg-violet-600 transition disabled:opacity-60">
-                ✍️ {tt("improve_btn")}
-              </button>
-              <p id="improve-error" class="text-center text-sm text-red-600 mt-2"></p>
+              <div id="improve-cta">
+                <p class="text-sm text-slate-500 text-center mb-2">{tt("improve_hint")}</p>
+                <button id="improve-btn" type="button" onclick="improveScript()"
+                        class="block w-full py-4 rounded-xl bg-blue-600 text-white text-center font-bold text-lg shadow-md hover:bg-violet-600 transition disabled:opacity-60">
+                  {tt("improve_btn")}
+                </button>
+                <p id="improve-error" class="text-center text-sm text-red-600 mt-2"></p>
+              </div>
+              <div id="improved-card" class="insight-card hidden">
+                <div class="flex items-center justify-between mb-2">
+                  <p class="sec-title" style="margin-bottom:0">{tt("improve_result_title")}</p>
+                  <span class="copy-btn text-xs" onclick="copyText(document.getElementById('improved-text').textContent)">📋</span>
+                </div>
+                <p id="improved-text" class="text-sm leading-relaxed" style="white-space:pre-wrap;"></p>
+              </div>
             </div>
 
             <a href="/tools/analyze-account"
@@ -2890,28 +2899,44 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
           let alreadyPublished = null;
           let currentAnalysisId = null;
           let currentReportId = '';
-          const IMPROVE_LABELS = {{ btn: "✍️ {tt("improve_btn")}", loading: "{tt("improve_loading")}" }};
+          const IMPROVE_LABELS = {{ btn: "{tt("improve_btn")}", loading: "{tt("improve_loading")}" }};
+          const IMPROVED_KEY = 'wilImproved';
 
-          // « Améliorer mon Script » : le serveur réécrit le script à partir de la vidéo ET du rapport ; le résultat s'ouvre
-          // dans la page d'écriture de script (et reste dans l'historique).
+          // Script corrigé gardé sur l'appareil, par rapport : on le réaffiche sans refaire appel à l'IA.
+          function improvedRead() {{
+            try {{ return JSON.parse(localStorage.getItem(IMPROVED_KEY) || '{{}}') || {{}}; }} catch (e) {{ return {{}}; }}
+          }}
+          function improvedSave(id, text) {{
+            try {{
+              const all = improvedRead();
+              all[id] = {{ts: Date.now(), text: text}};
+              const kept = {{}};
+              Object.keys(all).sort(function (a, b) {{ return all[b].ts - all[a].ts; }}).slice(0, 20).forEach(function (k) {{ kept[k] = all[k]; }});
+              localStorage.setItem(IMPROVED_KEY, JSON.stringify(kept));
+            }} catch (e) {{}}
+          }}
+          function showImproved(text) {{
+            document.getElementById('improved-text').textContent = text;
+            document.getElementById('improved-card').classList.remove('hidden');
+            document.getElementById('improve-cta').classList.add('hidden');
+          }}
+
+          // « Améliorer mon script » : le serveur corrige le script de la vidéo avec les défauts du rapport (même longueur).
           function improveScript() {{
             if (!currentReportId) return;
             const btn = document.getElementById('improve-btn');
             const err = document.getElementById('improve-error');
             const restore = function () {{ btn.disabled = false; btn.textContent = IMPROVE_LABELS.btn; }};
+            const reportId = currentReportId;
             err.textContent = '';
             btn.disabled = true;
             btn.textContent = IMPROVE_LABELS.loading;
-            fetch('/api/improve-script?' + new URLSearchParams({{report_id: currentReportId, ui_lang: uiLang}}).toString())
+            fetch('/api/improve-script?' + new URLSearchParams({{report_id: reportId, ui_lang: uiLang}}).toString())
               .then(function (r) {{ return r.json().then(function (data) {{ return {{ok: r.ok, status: r.status, data: data}}; }}); }})
               .then(function (res) {{
                 if (!res.ok) {{ err.textContent = wilErrText(res.data, res.status); restore(); return; }}
-                const ts = Date.now();
-                saveHistoryEntry({{
-                  type: 'script', niche: selectedNiches[0] || '', title: res.data.title || '',
-                  ts: ts, topic: res.data.title || '', script: res.data
-                }});
-                location.href = '/tools/write-script?history=' + ts;
+                improvedSave(reportId, res.data.improved_script);
+                showImproved(res.data.improved_script);
               }})
               .catch(function (e) {{
                 err.textContent = "{tt("common_network_error")}" + ' ' + (e && e.message ? e.message : e);
@@ -3279,7 +3304,17 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
           function renderResults(data, silent) {{
             switchTab('stats');  // le rapport s'ouvre directement sur les statistiques
             currentReportId = data.report_id || wilUnlockId() || '';
-            document.getElementById('improve-block').classList.toggle('hidden', !currentReportId);
+            // Le bouton n'a de sens que s'il y a un script à corriger (vidéo avec paroles, analyse récente).
+            document.getElementById('improve-block').classList.toggle('hidden', !(currentReportId && data.spoken_script));
+            const savedImproved = improvedRead()[currentReportId];
+            if (savedImproved && savedImproved.text) {{
+              showImproved(savedImproved.text);
+            }} else {{
+              document.getElementById('improved-card').classList.add('hidden');
+              document.getElementById('improve-cta').classList.remove('hidden');
+              document.getElementById('improve-btn').disabled = false;
+              document.getElementById('improve-btn').textContent = IMPROVE_LABELS.btn;
+            }}
             document.getElementById('locked-report').classList.add('hidden');
             document.getElementById('full-report').classList.remove('hidden');
             document.querySelector('#step-results .glow-thumb').style.display = thumbDataUrl ? '' : 'none';
@@ -3430,7 +3465,7 @@ _WRITE_SCRIPT_KEYS = (
     "ws_tone_direct", "ws_tone_funny", "ws_tone_educational", "ws_tone_emotional", "ws_tone_storytelling",
     "ws_write_btn", "ws_loading_1", "ws_loading_2", "ws_loading_3", "ws_result_title", "ws_hook", "ws_scenes",
     "ws_say", "ws_show", "ws_on_screen", "ws_full", "ws_tips", "ws_copy_all", "ws_again", "ws_new", "ws_seconds",
-    "ws_custom", "ws_custom_label", "ws_custom_max", "ws_changes",
+    "ws_custom", "ws_custom_label", "ws_custom_max",
     "results_caption_label", "m_hashtags", "loading_done", "common_network_error",
 )
 
@@ -3493,11 +3528,6 @@ __STEPS__
             </div>
 
             <h2 id="script-title" class="text-lg font-bold mb-4"></h2>
-
-            <div id="script-changes-card" class="insight-card hidden">
-              <p class="sec-title">__T_ws_changes__</p>
-              <ul id="script-changes" class="text-sm list-disc pl-4 space-y-1"></ul>
-            </div>
 
             <div class="insight-card">
               <div class="flex items-center justify-between mb-2">
@@ -3670,11 +3700,6 @@ __ERRJS__
             document.getElementById('script-caption-card').classList.toggle('hidden', !(data.caption || tags));
             document.getElementById('script-tips').innerHTML = (data.tips || []).map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('');
             document.getElementById('script-tips-card').classList.toggle('hidden', !(data.tips || []).length);
-            // Script amélioré (depuis le rapport d'une vidéo) : ce qui a été corrigé ; pas de « autre version » (il n'y a pas d'idée à relancer).
-            const changes = data.changes || [];
-            document.getElementById('script-changes').innerHTML = changes.map(function (c) { return '<li>' + escapeHtml(c) + '</li>'; }).join('');
-            document.getElementById('script-changes-card').classList.toggle('hidden', !changes.length);
-            document.getElementById('script-again-btn').classList.toggle('hidden', changes.length > 0);
           }
 
           // Script rouvert depuis l'historique (?history=<date>) : affiché tel qu'il avait été écrit, sans nouvel appel à l'IA.
@@ -7208,7 +7233,7 @@ def _video_analysis_schema(already_published: bool) -> dict:
             "required": ["status", "issues"],
         },
         # Sert au bouton « Améliorer mon Script » : le script réellement dit dans la vidéo, et sa durée approximative.
-        "spoken_script": {"type": "string", "description": "transcription fidèle de ce qui est dit, 200 mots maximum, chaîne vide s'il n'y a aucune parole"},
+        "spoken_script": {"type": "string", "description": "transcription fidèle et COMPLÈTE de ce qui est dit, 320 mots maximum, chaîne vide s'il n'y a aucune parole"},
         "video_seconds": {"type": "integer", "description": "durée approximative de la vidéo en secondes, 0 si inconnue"},
     }
     required = [
@@ -7272,7 +7297,7 @@ Analyse le HOOK réel (les toutes premières secondes : ce qui est dit, écrit �
 
 CONFORMITÉ ("policy_check") : vérifie aussi que la vidéo respecte les règles de modération de TikTok, Instagram, YouTube et Facebook (violence, nudité, discours haineux, propos trompeurs, contenu manifestement protégé, produits réglementés...). "status" = "ok" si rien de problématique n'est VISIBLE ou AUDIBLE ; "risk" seulement si tu vois ou entends un vrai problème, décrit en 1-3 phrases simples dans "issues" (sinon liste vide). Jamais un risque supposé.
 
-TRANSCRIPTION ("spoken_script") : recopie FIDÈLEMENT ce qui est DIT dans la vidéo, dans l'ordre et dans la langue parlée (200 mots maximum : si c'est plus long, garde le début et la fin et résume le milieu entre crochets). Ajoute entre crochets les textes importants affichés à l'écran. Chaîne vide s'il n'y a aucune parole. N'invente jamais un mot. "video_seconds" : durée APPROXIMATIVE de la vidéo, en secondes (entier ; 0 si tu ne sais pas). Ces deux champs ne sont pas des conseils : les règles de vouvoiement et de brièveté ne s'y appliquent pas.
+TRANSCRIPTION ("spoken_script") : recopie FIDÈLEMENT et EN ENTIER ce qui est DIT dans la vidéo, mot pour mot, dans l'ordre et dans la langue parlée (320 mots maximum). Ajoute entre crochets les textes importants affichés à l'écran. Chaîne vide s'il n'y a aucune parole. N'invente jamais un mot. "video_seconds" : durée APPROXIMATIVE de la vidéo, en secondes (entier ; 0 si tu ne sais pas). Ces deux champs ne sont pas des conseils : les règles de vouvoiement et de brièveté ne s'y appliquent pas.
 
 MOMENTS DANS LA VIDÉO : tu estimes, tu ne mesures pas. Si tu situes un passage, reste approximatif ("vers le début", "autour de la dixième seconde"), jamais une seconde exacte.
 
@@ -7502,7 +7527,7 @@ async def _run_video_analysis(
     result["weaknesses"] = _clean_text_list(result.get("weaknesses"), 3)
     result["action_plan"] = _clean_text_list(result.get("action_plan"), 3)
     result["timeline"] = _clean_timeline(result.get("timeline"))
-    result["spoken_script"] = str(result.get("spoken_script") or "").strip()[:2500]
+    result["spoken_script"] = str(result.get("spoken_script") or "").strip()[:3000]
     try:
         seconds = int(result.get("video_seconds") or 0)
     except (TypeError, ValueError):
@@ -8085,7 +8110,6 @@ def _clean_script(raw) -> dict | None:
         "caption": _clean_text(raw.get("caption"), 300),
         "hashtags": [h for h in (_clean_text(x, 40).lstrip("#").replace(" ", "") for x in (raw.get("hashtags") or [])[:10]) if h],
         "tips": [t for t in (_clean_text(x, 250) for x in (raw.get("tips") or [])[:4]) if t],
-        "changes": [c for c in (_clean_text(x, 300) for x in (raw.get("changes") or [])[:6]) if c],
     }
 
 
@@ -8166,13 +8190,13 @@ def _json_from_text(raw: str):
     return json.loads(cleaned)
 
 
-async def _script_via_gemini(prompt: str) -> dict | None:
+async def _script_via_gemini(prompt: str, clean=None, temperature: float = 0.8) -> dict | None:
     """Script écrit par Gemini (même clé que l'analyse de vidéo). None si la clé manque ou si l'appel échoue."""
     if not GEMINI_API_KEY:
         return None
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.8, "maxOutputTokens": 4000, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": temperature, "maxOutputTokens": 4000, "responseMimeType": "application/json"},
     }
     try:
         async with httpx.AsyncClient(timeout=60) as client:
@@ -8189,13 +8213,13 @@ async def _script_via_gemini(prompt: str) -> dict | None:
         candidates = data.get("candidates") or []
         parts = (candidates[0].get("content", {}).get("parts") if candidates else None) or []
         raw = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-        return _clean_script(_json_from_text(raw))
+        return (clean or _clean_script)(_json_from_text(raw))
     except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
         print(f"[script] Gemini a échoué : {exc!r}")
         return None
 
 
-async def _script_via_anthropic(prompt: str) -> dict | None:
+async def _script_via_anthropic(prompt: str, clean=None, temperature: float = 0.8) -> dict | None:
     if not ANTHROPIC_API_KEY:
         return None
     try:
@@ -8209,13 +8233,13 @@ async def _script_via_anthropic(prompt: str) -> dict | None:
         if response.status_code != 200:
             print(f"[script] Anthropic {response.status_code}: {response.text[:200]}")
             return None
-        return _clean_script(_json_from_text(_extract_text_block(response.json())))
+        return (clean or _clean_script)(_json_from_text(_extract_text_block(response.json())))
     except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
         print(f"[script] Anthropic a échoué : {exc!r}")
         return None
 
 
-async def _generate_script_json(prompt: str) -> dict:
+async def _generate_script_json(prompt: str, clean=None, temperature: float = 0.8) -> dict:
     """
     Écrit le script avec le premier fournisseur d'IA disponible : Gemini d'abord (clé déjà utilisée pour l'analyse de
     vidéo), puis Anthropic en secours. SCRIPT_AI=anthropic inverse l'ordre. Erreur claire si aucun ne répond.
@@ -8226,7 +8250,7 @@ async def _generate_script_json(prompt: str) -> dict:
     if not (GEMINI_API_KEY or ANTHROPIC_API_KEY):
         raise HTTPException(status_code=500, detail="GEMINI_API_KEY manquant dans .env")
     for provider in order:
-        script = await provider(prompt)
+        script = await provider(prompt, clean, temperature)
         if script:
             return script
     raise HTTPException(status_code=502, detail="Erreur API IA: aucun service n'a pu écrire le script.")
@@ -8294,120 +8318,116 @@ Réponds avec un objet JSON (pas de markdown, pas de balises de code), RÉDIGÉ 
     script = await _generate_script_json(prompt)
     return JSONResponse(content=script)
 
-IMPROVE_DEFAULT_SECONDS = 30
+def _spoken_words(text: str) -> int:
+    """Nombre de mots réellement dits (les textes d'écran entre crochets ne comptent pas)."""
+    return len(re.sub(r"\[[^\]]*\]", " ", text or "").split())
 
 
-def _improve_script_prompt(report: dict, lang: str) -> tuple[str, int]:
+def _clean_improved_script(raw) -> dict | None:
+    """Ne garde que le texte du script corrigé (paragraphes conservés), jamais une réponse brute de l'IA."""
+    if not isinstance(raw, dict):
+        return None
+    text = str(raw.get("improved_script") or "")
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    cleaned = "\n".join(line for line in lines if line)[:3500]
+    return {"improved_script": cleaned} if cleaned else None
+
+
+def _improve_script_prompt(report: dict, lang: str, target_words: int, retry_note: str = "") -> str:
     """
-    Consigne pour réécrire le script d'une vidéo déjà analysée : on donne à l'IA ce qui est DIT dans la vidéo, puis tout
-    ce que le rapport a relevé (points faibles, conseils par catégorie, déroulé, plan d'action), pour qu'elle corrige
-    chaque carence sans trahir l'idée de départ. Renvoie (consigne, durée visée en secondes).
+    Consigne de CORRECTION du script d'une vidéo analysée : le texte dit dans la vidéo est repris tel quel, seuls les
+    défauts relevés par le rapport (accroche, points faibles, appel à l'action…) sont corrigés, sans changer la longueur.
     """
     def lines(values, limit=6):
         return "\n".join(f"- {_clean_text(v, 300)}" for v in (values or [])[:limit] if _clean_text(v, 300)) or "- (rien)"
 
-    seconds = report.get("video_seconds")
-    duration = max(SCRIPT_MIN_SECONDS, min(SCRIPT_MAX_SECONDS, int(seconds))) if isinstance(seconds, int) and seconds > 0 else IMPROVE_DEFAULT_SECONDS
-    words = round(duration * SCRIPT_WORDS_PER_SECOND)
-
-    spoken = str(report.get("spoken_script") or "").strip()[:2500]
-    timeline = report.get("timeline") or []
-    if spoken:
-        original = f'Ce qui est DIT dans la vidéo (transcription fidèle) :\n"""{spoken}"""'
-    else:
-        original = ("La transcription n'est pas disponible (vidéo sans paroles, ou analyse plus ancienne). Reconstruis le "
-                    "script à partir de ce qui se passe dans la vidéo, d'après le déroulé ci-dessous, et écris les paroles "
-                    "(voix off) ou les textes à l'écran qui conviennent.")
-    hook_excerpt = _clean_text(report.get("hook_excerpt"), 300)
-
+    spoken = str(report.get("spoken_script") or "").strip()[:3000]
+    low, high = round(target_words * 0.9), round(target_words * 1.1)
     steps = []
-    for item in timeline[:3]:
-        if isinstance(item, dict):
+    for item in (report.get("timeline") or [])[:3]:
+        if isinstance(item, dict) and item.get("verdict") != "strong":
             steps.append(f"- {_clean_text(item.get('phase'), 20)} ({_clean_text(item.get('moment'), 40)}) : "
-                         f"{_clean_text(item.get('what_happens'), 200)} — verdict : {_clean_text(item.get('verdict'), 10)}"
-                         f" — conseil : {_clean_text(item.get('advice'), 200)}")
+                         f"{_clean_text(item.get('what_happens'), 200)} → {_clean_text(item.get('advice'), 200)}")
     cats = []
     for key, entry in (report.get("category_scores") or {}).items():
-        if isinstance(entry, dict):
-            cats.append(f"- {key} : {entry.get('score')}/100 — {_clean_text(entry.get('comment'), 250)} "
-                        f"Conseil : {_clean_text(entry.get('tip'), 200)}")
+        if isinstance(entry, dict) and isinstance(entry.get("score"), (int, float)) and entry["score"] < 70:
+            cats.append(f"- {key} ({entry['score']}/100) : {_clean_text(entry.get('comment'), 250)} Conseil : {_clean_text(entry.get('tip'), 200)}")
     policy = report.get("policy_check") or {}
     policy_text = ""
     if isinstance(policy, dict) and policy.get("status") == "risk":
-        policy_text = "\nPROBLÈMES DE CONFORMITÉ À ÉVITER ABSOLUMENT DANS LE NOUVEAU SCRIPT :\n" + lines(policy.get("issues"), 4)
-
+        policy_text = "\nPROBLÈMES DE CONFORMITÉ À SUPPRIMER DU SCRIPT :\n" + lines(policy.get("issues"), 4)
+    hook_excerpt = _clean_text(report.get("hook_excerpt"), 300)
     lang_instruction = "EN FRANÇAIS" if lang == "fr" else f'dans la langue de code ISO 639-1 "{lang}"'
-    prompt = f"""Tu es un scénariste TikTok senior et un script doctor : tu reprends le script d'une vidéo déjà analysée et tu en
-écris une version NETTEMENT meilleure, que le créateur peut retourner tout de suite.
 
-NICHE : {_clean_text(report.get("niche"), 120) or "non précisée"}
-NOTE ACTUELLE DE LA VIDÉO : {report.get("virality_score", "?")}/100
+    return f"""Tu es un script doctor TikTok. Tu reçois le SCRIPT d'une vidéo (le texte réellement dit) et le RAPPORT d'analyse
+de cette vidéo. Ta mission : rendre le script CORRIGÉ, c'est-à-dire le même script dans lequel tu as réparé les défauts
+relevés par le rapport. Ce n'est PAS un nouveau script : c'est le script d'origine, corrigé.
 
-{original}
+SCRIPT D'ORIGINE ({target_words} mots environ) :
+\"\"\"{spoken}\"\"\"
+
 Accroche actuelle (premières secondes) : "{hook_excerpt or "aucune accroche identifiable"}"
 
-DÉROULÉ ACTUEL, avec ce que l'analyse en pense :
-{chr(10).join(steps) or "- (non disponible)"}
-
-NOTES ET CONSEILS PAR CATÉGORIE :
-{chr(10).join(cats) or "- (non disponibles)"}
-
-POINTS FAIBLES RELEVÉS PAR L'ANALYSE (à corriger TOUS) :
+DÉFAUTS RELEVÉS PAR LE RAPPORT (à corriger) :
+Points faibles :
 {lines(report.get("weaknesses"))}
-
-PLAN D'ACTION DE L'ANALYSE (à appliquer) :
+Plan d'action recommandé :
 {lines(report.get("action_plan"))}
+Passages jugés à améliorer dans le déroulé :
+{chr(10).join(steps) or "- (aucun)"}
+Catégories à renforcer :
+{chr(10).join(cats) or "- (aucune)"}{policy_text}
 
-POINTS FORTS À CONSERVER :
-{lines(report.get("strengths"))}
-
-IDÉES D'ACCROCHES PROPOSÉES PAR L'ANALYSE (inspire-toi-en, ou fais mieux) :
+Accroches proposées par le rapport (inspire-toi-en pour la nouvelle accroche, ou fais mieux) :
 {lines(report.get("hook_rewrites"), 3)}
 
-PLAN DE TOURNAGE SUGGÉRÉ :
-{lines(report.get("shooting_plan"), 3)}{policy_text}
+Points forts à NE PAS toucher :
+{lines(report.get("strengths"))}
 
-MISSION : écris le nouveau script de CETTE vidéo.
-- Garde le sujet, l'idée centrale, la voix et la façon de s'adresser au public (tutoiement ou vouvoiement) du script d'origine :
-  c'est la MÊME vidéo, en mieux, pas un autre sujet.
-- Corrige chaque point faible et applique le plan d'action : accroche qui arrête le scroll dès la première seconde,
-  développement au rythme vif sans temps mort, fin avec un appel à l'action précis, textes à l'écran et plans qui
-  renforcent le propos.
-- Conserve ce qui marchait déjà (points forts), en le gardant tel quel quand c'est bon.
-- Le texte est fait pour être DIT À VOIX HAUTE : phrases courtes, mots simples, aucun jargon.
-- N'invente aucun chiffre, aucune statistique, aucune citation, aucun fait absent du script d'origine ou de l'analyse.
-- Durée visée : {duration} secondes (environ {words} mots à dire en tout, marge de 20 %).
-
-Réponds avec un objet JSON (pas de markdown, pas de balises de code), RÉDIGÉ {lang_instruction}, avec exactement ces champs :
-{{
-  "title": "titre court de la vidéo (60 caractères max)",
-  "hook": "la nouvelle accroche, telle qu'elle sera dite",
-  "scenes": [
-    {{"label": "rôle de la scène (accroche, développement, conclusion…)", "time": "0-3 s", "say": "ce qui est dit", "show": "ce qu'on voit à l'image", "on_screen": "texte à l'écran (5 mots max) ou chaîne vide"}}
-  ],
-  "full_script": "le texte complet à lire d'une traite (tous les « say » bout à bout, sans indications de scène)",
-  "caption": "description TikTok suggérée (1 à 2 phrases)",
-  "hashtags": ["5 à 8 hashtags pertinents, sans le symbole #"],
-  "tips": ["1 à 3 conseils courts de tournage ou de montage propres à CE script"],
-  "changes": ["3 à 5 éléments : ce que tu as amélioré par rapport à l'ancien script ET pourquoi, UNE phrase courte chacun, au vouvoiement, en lien avec un point du rapport"]
-}}"""
-    return prompt, duration
+RÈGLES :
+- Garde le sujet, les idées, les informations, l'ordre général, la voix et la façon de s'adresser au public (tutoiement ou
+  vouvoiement) du script d'origine. Garde MOT POUR MOT tout ce qui est bon.
+- Ne change QUE ce que les défauts du rapport demandent : la nouvelle accroche (si elle est faible), les passages faibles, la
+  fin / l'appel à l'action (si le rapport le pointe), et toute formulation signalée par le rapport.
+- LONGUEUR : le script corrigé fait environ {target_words} mots (entre {low} et {high} mots). Ne le rallonge pas, ne le raccourcis
+  pas : chaque ajout est compensé par une coupe.
+- Le texte est fait pour être DIT À VOIX HAUTE : phrases courtes, mots simples. Uniquement le texte à dire : pas de titre,
+  pas de scènes, pas d'indications de tournage, pas de texte entre crochets, pas de commentaires.
+- N'invente aucun chiffre, aucune statistique, aucun fait absent du script d'origine.
+{retry_note}
+Réponds avec un objet JSON (pas de markdown), RÉDIGÉ {lang_instruction}, avec exactement ce champ :
+{{"improved_script": "le script corrigé, à lire d'une traite (sauts de ligne autorisés entre les paragraphes)"}}"""
 
 
 @app.get("/api/improve-script", response_class=JSONResponse)
 async def improve_script(request: Request, report_id: str, ui_lang: str = DEFAULT_LANG):
     """
-    « Améliorer mon Script » (rapport d'une vidéo) : réécrit le script de la vidéo analysée en s'appuyant sur ce qui y est
-    dit ET sur les carences du rapport. Le rapport complet est relu côté serveur (jamais envoyé par le navigateur) :
-    abonnés uniquement, comme l'écriture d'un script.
+    « Améliorer mon script » (rapport d'une vidéo) : renvoie le script de la vidéo analysée, CORRIGÉ des défauts relevés
+    par le rapport, avec à peu près la même longueur que l'original. Le rapport complet est relu côté serveur (jamais
+    envoyé par le navigateur) : abonnés uniquement.
     """
     await paywall.require_subscription(request)
     await _guard_ai(request)
     stored = await asyncio.to_thread(paywall.load_analysis, report_id)
     if not stored or stored.get("kind") != "video" or not isinstance(stored.get("payload"), dict):
         raise HTTPException(status_code=404, detail="Rapport introuvable ou expiré.")
+    report = stored["payload"]
+    target = _spoken_words(report.get("spoken_script"))
+    if target < 8:
+        raise HTTPException(status_code=422, detail="Ce rapport ne contient pas le script de la vidéo (vidéo sans paroles ou analyse trop ancienne) : relancez l'analyse.")
     lang = ui_lang if ui_lang in SUPPORTED_LANGS else DEFAULT_LANG
-    prompt, _duration = _improve_script_prompt(stored["payload"], lang)
-    script = await _generate_script_json(prompt)
-    return JSONResponse(content=script, headers={"Cache-Control": "no-store"})
+
+    # Deux essais au plus : si la longueur s'écarte de plus de 25 % de l'original, on redemande en le rappelant à l'IA.
+    best, best_gap, note = None, None, ""
+    for _attempt in range(2):
+        result = await _generate_script_json(_improve_script_prompt(report, lang, target, note), _clean_improved_script, 0.5)
+        words = _spoken_words(result["improved_script"])
+        gap = abs(words - target) / target
+        if best is None or gap < best_gap:
+            best, best_gap = result, gap
+        if gap <= 0.25:
+            break
+        note = (f"\nATTENTION : ta version précédente faisait {words} mots alors qu'il en faut environ {target}. "
+                f"Recommence en visant {target} mots.\n")
+    return JSONResponse(content=best, headers={"Cache-Control": "no-store"})
 
