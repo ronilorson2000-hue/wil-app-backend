@@ -399,10 +399,43 @@ async def monitoring_test(request: Request):
     raise RuntimeError("Test volontaire du suivi des erreurs (ignorer)")
 
 
+# Microsoft Clarity (mesure d'audience). Identifiant du projet ; CLARITY_PROJECT_ID="" (vide) désactive tout.
+# Le script /static/consent.js affiche le bandeau de consentement et ne charge Clarity qu'après un « Accepter ».
+CLARITY_PROJECT_ID = os.getenv("CLARITY_PROJECT_ID", "zlkqv4oi5l").strip()
+_CONSENT_TAG = (
+    f'<script src="/static/consent.js?v=1" data-clarity="{CLARITY_PROJECT_ID}"></script>'.encode("utf-8")
+    if re.fullmatch(r"[A-Za-z0-9]{6,20}", CLARITY_PROJECT_ID) else b""
+)
+
+
+async def _add_consent_script(request: Request, response):
+    """Ajoute le bandeau de consentement (et, avec accord, Clarity) à chaque page HTML, juste avant </body>."""
+    content_type = response.headers.get("content-type", "")
+    if (
+        not _CONSENT_TAG
+        or request.method != "GET"
+        or not content_type.startswith("text/html")
+        or request.url.path.startswith(("/api/", "/static/", "/internal/"))
+    ):
+        return response
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    end = body.rfind(b"</body>")
+    if end != -1:
+        body = body[:end] + _CONSENT_TAG + body[end:]
+    new = Response(content=body, status_code=response.status_code)
+    # En-têtes d'origine conservés tels quels (dont plusieurs Set-Cookie), sauf la longueur qui a changé.
+    new.raw_headers = [(k, v) for k, v in response.raw_headers if k.lower() != b"content-length"] + [
+        (b"content-length", str(len(body)).encode("ascii"))
+    ]
+    new.background = response.background
+    return new
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     """En-têtes de sécurité sur toutes les réponses (anti-clickjacking, anti-sniffing, HTTPS forcé)."""
     response = await call_next(request)
+    response = await _add_consent_script(request, response)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")

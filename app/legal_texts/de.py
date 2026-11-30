@@ -141,6 +141,7 @@ PRIVACY = {
                 "Google (Gemini-API), das die von Ihnen hochgeladenen Videos (Bild und Ton), die von Ihnen beschriebenen Skriptideen und ersatzweise Kontodaten verarbeitet;",
                 "Whop, das Zahlungen und die Anmeldung bei Ihrem Whop-Konto verarbeitet;",
                 "Sentry, das technische Fehlerberichte des Servers erhält (ohne Cookies, E-Mail-Adressen oder Inhalte Ihrer Videos und Skripte), damit wir Störungen beheben können;",
+                "Microsoft Clarity (Microsoft), ein Tool zur Reichweitenmessung, das nur mit Ihrer Zustimmung aktiviert wird: Es zeichnet anonym besuchte Seiten, Klicks und Scrollen auf, wobei angezeigte und eingegebene Texte ausgeblendet werden, damit wir den Dienst verbessern können;",
                 "unsere Anbieter für Hosting, Datenbank und Netzwerksicherheit (Render, Supabase, Cloudflare), die die oben beschriebenen Daten speichern oder übertragen.",
             ]),
             ("p", "Ihre Nutzung von TikTok unterliegt weiterhin der Datenschutzerklärung und den Bedingungen von TikTok."),
@@ -157,7 +158,8 @@ PRIVACY = {
             ("p", "Sie können den Zugang von Wil App auch in den Einstellungen Ihres TikTok-Kontos widerrufen. Nach dem geltenden Recht (zum Beispiel der DSGVO) haben Sie außerdem das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch und Datenübertragbarkeit sowie das Recht, bei der Datenschutzbehörde Ihres Landes Beschwerde einzulegen. Zur Ausübung dieser Rechte, insbesondere für Daten im Zusammenhang mit Ihrem Abonnement oder einem bestimmten Bericht (bitte mit dessen Link), kontaktieren Sie uns: Wir antworten innerhalb eines Monats."),
         ]),
         ("9. Cookies und lokaler Speicher", [
-            ("p", "Wir verwenden nur Cookies, die für das Funktionieren des Dienstes unbedingt erforderlich sind, ohne Werbung und ohne Tracking: Ihre Sprachauswahl (1 Jahr), den Zähler für die kostenlose Analyse (1 Jahr), Ihre Whop-Anmeldung (30 Tage) sowie temporäre Cookies bei Anmeldung und Zahlung (von einigen Minuten bis 24 Stunden). Der lokale Speicher Ihres Browsers wird für die in Abschnitt 1 beschriebenen Einstellungen und den Verlauf verwendet."),
+            ("p", "Wir verwenden Cookies, die für das Funktionieren des Dienstes unbedingt erforderlich sind, ohne Werbung: Ihre Sprachauswahl (1 Jahr), den Zähler für die kostenlose Analyse (1 Jahr), Ihre Whop-Anmeldung (30 Tage) sowie temporäre Cookies bei Anmeldung und Zahlung (von einigen Minuten bis 24 Stunden). Der lokale Speicher Ihres Browsers wird für die in Abschnitt 1 beschriebenen Einstellungen und den Verlauf verwendet."),
+            ("p", "Nur mit Ihrer Zustimmung (Banner beim ersten Besuch) aktivieren wir Microsoft Clarity, ein Tool von Microsoft zur Reichweitenmessung. Es setzt Cookies (_clck, _clsk, MUID; von 1 Tag bis 13 Monate) und zeichnet Ihre Nutzung anonym auf (Seitenaufrufe, Klicks, Scrollen, Mausbewegungen); angezeigte und eingegebene Texte werden ausgeblendet. Wenn Sie ablehnen, wird nichts aktiviert und es wird kein Mess-Cookie gesetzt. Sie können Ihre Entscheidung jederzeit ändern, indem Sie wilapp.tech/privacy#cookies öffnen: Das Banner erscheint dann erneut."),
         ]),
         ("10. Mindestalter", [
             ("p", "Der Dienst richtet sich an Personen ab 18 Jahren. Wir erheben wissentlich keine Informationen von Personen unter 18 Jahren. Wenn Sie glauben, dass eine Person unter 18 den Dienst genutzt hat, kontaktieren Sie uns, und wir löschen die zugehörigen Daten."),
