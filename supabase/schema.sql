@@ -128,3 +128,28 @@ alter table niche_benchmarks enable row level security;
 alter table pending_states enable row level security;
 alter table video_estimate_feedback enable row level security;
 alter table analysis_results enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- COMPTEUR DE VISITES (anonyme, sans cookie, sans IP) : un total par jour / page ou événement / pays / provenance.
+-- À exécuter une fois dans le SQL Editor de Supabase.
+-- ---------------------------------------------------------------------------
+create table if not exists visit_counts (
+    day date not null,
+    kind text not null check (kind in ('page', 'event')),
+    name text not null,
+    country text not null default '',
+    source text not null default '',
+    n bigint not null default 0,
+    primary key (day, kind, name, country, source)
+);
+alter table visit_counts enable row level security;
+
+create or replace function bump_visits(rows jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+    insert into visit_counts (day, kind, name, country, source, n)
+    select (r->>'day')::date, r->>'kind', r->>'name', coalesce(r->>'country', ''), coalesce(r->>'source', ''), (r->>'n')::bigint
+    from jsonb_array_elements(rows) as r
+    on conflict (day, kind, name, country, source) do update set n = visit_counts.n + excluded.n;
+end $$;
+revoke all on function bump_visits(jsonb) from public, anon, authenticated;

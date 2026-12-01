@@ -141,7 +141,6 @@ PRIVACY = {
                 "Google (Gemini API), which processes the videos you upload (images and sound), the script ideas you describe and, as a backup, account data;",
                 "Whop, which processes payments and sign-in to your Whop account;",
                 "Sentry, which receives technical server error reports (no cookies, no e-mail addresses, no content of your videos or scripts) so we can fix outages;",
-                "Microsoft Clarity (Microsoft), an audience-measurement tool turned on only with your consent: it anonymously records the pages visited, clicks and scrolling, with displayed and typed text masked, to help us improve the Service;",
                 "our hosting, database and network-security providers (Render, Supabase, Cloudflare), which store or transmit the data described above.",
             ]),
             ("p", "Your use of TikTok remains subject to TikTok's own privacy policy and terms."),
@@ -159,7 +158,7 @@ PRIVACY = {
         ]),
         ("9. Cookies and local storage", [
             ("p", "We use cookies strictly necessary for the Service to work, with no advertising: your language choice (1 year), the free-analysis counter (1 year), your Whop sign-in (30 days), and temporary cookies during sign-in and payment (from a few minutes to 24 hours). Your browser's local storage is used for the preferences and history described in section 1."),
-            ("p", "Only with your consent (banner shown on your first visit), we turn on Microsoft Clarity, an audience-measurement tool from Microsoft. It sets cookies (_clck, _clsk, MUID; from 1 day to 13 months) and anonymously records your browsing (page views, clicks, scrolling, mouse movements); displayed and typed text is masked. If you decline, nothing is turned on and no measurement cookie is set. You can change your mind at any time by opening wilapp.tech/privacy#cookies: the banner will appear again."),
+            ("p", "We count visits anonymously and in aggregate (day, page viewed, country, where the visitor came from such as TikTok or Google), with no cookie, without keeping your IP address and without any identifier: these totals cannot identify any visitor."),
         ]),
         ("10. Minimum age", [
             ("p", "The Service is intended for people aged 18 or over. We do not knowingly collect information from anyone under 18. If you believe a person under 18 has used the Service, contact us and we will delete the related data."),

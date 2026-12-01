@@ -36,7 +36,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import errors, geo_pricing, ratelimit
+from app import errors, geo_pricing, ratelimit, stats
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
@@ -1106,6 +1106,7 @@ async def whop_webhook(request: Request):
         _grants_by_user[event["uid"]] = grant["ts"]
         _entitlement_cache.pop(event["uid"], None)
         print(f"[paywall] webhook : paiement confirmé pour {event['uid']}")
+        stats.record_event("paiement")
     return JSONResponse(content={"ok": True})
 
 

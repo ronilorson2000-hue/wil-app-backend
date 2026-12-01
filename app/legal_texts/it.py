@@ -141,7 +141,6 @@ PRIVACY = {
                 "Google (API Gemini), che tratta i video che carichi (immagini e audio), le idee di script che descrivi e, in alternativa, i dati dell'account;",
                 "Whop, che tratta i pagamenti e l'accesso al tuo account Whop;",
                 "Sentry, che riceve report tecnici degli errori del server (senza cookie, senza indirizzi e-mail e senza il contenuto dei tuoi video o script) per permetterci di correggere i guasti;",
-                "Microsoft Clarity (Microsoft), strumento di misurazione del pubblico attivato solo con il tuo consenso: registra in forma anonima le pagine visitate, i clic e lo scorrimento, con i testi visualizzati e digitati oscurati, per aiutarci a migliorare il Servizio;",
                 "i nostri fornitori di hosting, database e sicurezza di rete (Render, Supabase, Cloudflare), che memorizzano o trasmettono i dati descritti sopra.",
             ]),
             ("p", "L'uso di TikTok da parte tua resta soggetto all'informativa sulla privacy e ai termini propri di TikTok."),
@@ -159,7 +158,7 @@ PRIVACY = {
         ]),
         ("9. Cookie e archiviazione locale", [
             ("p", "Utilizziamo cookie strettamente necessari al funzionamento del Servizio, senza pubblicità: la tua scelta della lingua (1 anno), il contatore dell'analisi gratuita (1 anno), il tuo accesso Whop (30 giorni) e cookie temporanei durante l'accesso e il pagamento (da pochi minuti a 24 ore). L'archiviazione locale del tuo browser è utilizzata per le preferenze e la cronologia descritte nella sezione 1."),
-            ("p", "Solo con il tuo consenso (banner mostrato alla prima visita), attiviamo Microsoft Clarity, uno strumento di misurazione del pubblico di Microsoft. Installa cookie (_clck, _clsk, MUID; da 1 giorno a 13 mesi) e registra in forma anonima la tua navigazione (pagine viste, clic, scorrimento, movimenti del mouse); i testi visualizzati e digitati sono oscurati. Se rifiuti, non viene attivato nulla e non viene installato alcun cookie di misurazione. Puoi cambiare idea in qualsiasi momento aprendo wilapp.tech/privacy#cookies: il banner verrà mostrato di nuovo."),
+            ("p", "Contiamo le visite in forma anonima e aggregata (giorno, pagina consultata, paese, provenienza del visitatore come TikTok o Google), senza cookie, senza conservare il tuo indirizzo IP e senza identificativo: questi totali non permettono di identificare alcun visitatore."),
         ]),
         ("10. Età minima", [
             ("p", "Il Servizio è destinato a persone di almeno 18 anni. Non raccogliamo consapevolmente informazioni da persone di età inferiore a 18 anni. Se ritieni che una persona di età inferiore a 18 anni abbia utilizzato il Servizio, contattaci ed elimineremo i dati corrispondenti."),
