@@ -10,7 +10,7 @@ Réglages (variables d'environnement, tous facultatifs) :
   WIL_GEO_PRICING=off            désactive les prix par pays (tout le monde paie le tarif plein)
   WIL_PRICE_MONTHLY / WIL_PRICE_YEARLY            tarif plein (palier 1)
   WIL_PRICE_MONTHLY_T2 / _YEARLY_T2 (… T3, T4)    prix des autres paliers
-  WIL_PRICE_CURRENCY             symbole affiché (par défaut « € ») ; la devise facturée reste l'euro
+  (la devise affichée et facturée est toujours l'euro)
 """
 
 import os

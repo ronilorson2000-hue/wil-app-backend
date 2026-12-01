@@ -117,7 +117,7 @@ def plan_prices() -> dict:
     geo = geo_checkout_ready()
     tier = geo_pricing.tier_for(geo_pricing.current_country()) if geo else 1
     monthly, yearly = geo_pricing.prices_for(tier)
-    currency = os.getenv("WIL_PRICE_CURRENCY", "€")
+    currency = "€"  # la facturation se fait toujours en euros : on n'affiche donc jamais une autre devise
     save_pct = max(0, round(100 * (1 - yearly / (monthly * 12)))) if monthly > 0 else 0
     return {
         "monthly": f"{monthly:g} {currency}",
