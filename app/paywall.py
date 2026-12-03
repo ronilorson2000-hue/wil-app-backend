@@ -1188,7 +1188,10 @@ function wilSubscribeHref(returnPath, plan) {
 // Cartes d'abonnement côte à côte (mensuel à gauche, annuel mis en avant à droite), avec tout ce que comprend le plan payant.
 function wilPwActions(returnPath) {
   const P = WIL_PW.plans;
-  const href = function (plan) { return wilPwEsc(wilSubscribeHref(returnPath, plan)); };
+  // SasPay (mobile money) est le moyen de paiement par défaut dans les pays où il est disponible ; Whop (carte) reste proposé en dessous.
+  const href = function (plan) {
+    return wilPwEsc(P.mobile ? '/subscribe/mobile?to=' + encodeURIComponent(returnPath) + '&plan=' + plan : wilSubscribeHref(returnPath, plan));
+  };
   const feats = '<ul class="wilpw-feats">' + (WIL_PW.feats || []).map(function (f) { return '<li>' + wilPwEsc(f) + '</li>'; }).join('') + '</ul>';
   const card = function (plan, title, price, per, best, save) {
     return '<div class="wilpw-plan' + (best ? ' wilpw-plan-best' : '') + '">' +
@@ -1196,7 +1199,8 @@ function wilPwActions(returnPath) {
       '<p class="wilpw-plan-name">' + wilPwEsc(title) + '</p>' +
       '<p class="wilpw-plan-price">' + wilPwEsc(price) + '<span>' + wilPwEsc(per) + '</span></p>' +
       '<p class="wilpw-plan-save">' + (save ? wilPwEsc(save) : '&nbsp;') + '</p>' + feats +
-      '<a class="wilpw-btn" href="' + href(plan) + '">' + wilPwEsc(WIL_PW.choose) + '</a></div>';
+      '<a class="wilpw-btn" href="' + href(plan) + '">' + wilPwEsc(WIL_PW.choose) + '</a>' +
+      (P.mobile ? '<a class="wilpw-link" style="font-size:12px" href="' + wilPwEsc(wilSubscribeHref(returnPath, plan)) + '">💳 ' + wilPwEsc(WIL_PW.cardLabel) + '</a>' : '') + '</div>';
   };
   let html = '<div class="wilpw-plans' + (P.hasYearly ? '' : ' wilpw-plans-one') + '">';
   if (P.hasYearly) {
@@ -1206,8 +1210,7 @@ function wilPwActions(returnPath) {
   } else {
     html += card('monthly', WIL_PW.planMonthly, P.monthly, WIL_PW.perMonth, true, '');
   }
-  return html + '</div>' + (P.tier > 1 ? '<p class="wilpw-note">' + wilPwEsc(WIL_PW.geoNote) + '</p>' : '') + '<p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
-    (P.mobile ? '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/mobile?to=' + encodeURIComponent(returnPath)) + '">📱 ' + wilPwEsc(WIL_PW.mobileLabel) + '</a>' : '') +
+  return html + '</div>' + (P.mobile ? '<p class="wilpw-note">📱 ' + wilPwEsc(WIL_PW.mobileLabel) + '</p>' : '') + (P.tier > 1 ? '<p class="wilpw-note">' + wilPwEsc(WIL_PW.geoNote) + '</p>' : '') + '<p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
     (P.mobileLogin ? '<a class="wilpw-link" href="' + wilPwEsc('/login/code?to=' + encodeURIComponent(returnPath)) + '">✉️ ' + wilPwEsc(WIL_PW.mobileLoginLabel) + '</a>' : '') +
     '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/done?to=' + encodeURIComponent(returnPath)) + '">' + wilPwEsc(WIL_PW.have) + '</a>';
 }
@@ -1293,5 +1296,6 @@ def ui_js(tt) -> str:
         "choose": tt("pw_choose"),
         "mobileLabel": tt("pw_pay_mobile"),
         "mobileLoginLabel": tt("pw_login_email"),
+        "cardLabel": tt("pw_pay_card"),
     }
     return _UI_JS.replace("__L__", json.dumps(labels, ensure_ascii=False).replace("</", "<\\/")) + errors.error_js(tt)
