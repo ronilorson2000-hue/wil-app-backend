@@ -79,6 +79,8 @@ PLAY_STORE_URL = os.getenv("PLAY_STORE_URL", "").strip()
 WHATSAPP_URL = "https://wa.me/447446953451"  # même numéro que le pied de page de la landing
 APP_VERSION = "1.0.0"
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+# Modèles de secours si le principal est saturé (503/429), séparés par des virgules ; vide = aucun secours.
+GEMINI_FALLBACK_MODELS = [m.strip() for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash").split(",") if m.strip()]
 
 # Les "state" générés servent à vérifier que la réponse de TikTok
 # correspond bien à une demande qu'on a nous-même initiée (protection
@@ -7438,15 +7440,31 @@ async def _analyze_video_with_gemini(
             }
             # Le modèle est parfois saturé (503 « high demand », 429, 500) : on réessaie avec une attente
             # croissante au lieu d'échouer tout de suite, la vidéo déjà envoyée est réutilisée.
-            for attempt in range(4):
-                response = await client.post(
-                    f"{GEMINI_API_BASE}/v1beta/models/{GEMINI_MODEL}:generateContent",
-                    headers=_gemini_headers(),
-                    json=request_body,
-                )
-                if response.status_code not in (429, 500, 503, 504) or attempt == 3:
+            # Si le modèle principal reste saturé après ses essais, on tente les modèles de secours (GEMINI_FALLBACK_MODELS) ;
+            # un nom de modèle inconnu (404) est simplement sauté. En cas d'échec général, on garde l'erreur du principal.
+            models = [GEMINI_MODEL] + [m for m in GEMINI_FALLBACK_MODELS if m != GEMINI_MODEL]
+            primary_response = None
+            for index, model in enumerate(models):
+                tries = 4 if index == 0 else 2
+                for attempt in range(tries):
+                    response = await client.post(
+                        f"{GEMINI_API_BASE}/v1beta/models/{model}:generateContent",
+                        headers=_gemini_headers(),
+                        json=request_body,
+                    )
+                    if response.status_code not in (429, 500, 503, 504) or attempt == tries - 1:
+                        break
+                    await asyncio.sleep(4 * (attempt + 1))
+                if index == 0:
+                    primary_response = response
+                if response.status_code == 200:
+                    if index > 0:
+                        print(f"[gemini] modèle de secours utilisé : {model}")
                     break
-                await asyncio.sleep(4 * (attempt + 1))
+                if index == 0 and response.status_code not in (429, 500, 503, 504):
+                    break  # erreur propre à la demande (400, 403…) : un autre modèle ne la réglerait pas
+            if response.status_code != 200 and primary_response is not None:
+                response = primary_response
 
             if uploaded_name:
                 try:
