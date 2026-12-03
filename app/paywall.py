@@ -695,11 +695,12 @@ def inline_plan_body(plan: str, tier: int) -> dict:
     """Plan Whop « en ligne » au prix du palier : mensuel (30 jours) ou annuel (365 jours), en euros, caché de la boutique."""
     price = geo_pricing.amount(tier, plan)
     label = "annuel" if plan == "yearly" else "mensuel"
+    # Format actuel de l'API Whop : « variant » en ligne (anciennement « plan »). Whop réutilise la variante existante
+    # de même prix au lieu d'en créer une nouvelle à chaque visiteur.
     return {
-        "company_id": _env("WHOP_COMPANY_ID"),
         "product_id": _env("WHOP_PRODUCT_ID"),
         "currency": geo_pricing.CURRENCY_CODE,
-        "plan_type": "renewal",
+        "billing_type": "renewal",
         "initial_price": price,
         "renewal_price": price,
         "billing_period": 365 if plan == "yearly" else 30,
@@ -732,11 +733,14 @@ async def create_checkout_link(
         return "", "", "no-api-key"
     if not plan_id and not inline_plan:
         return "", "", "no-plan-id"
-    body: dict = {"redirect_url": redirect_url, "metadata": {"wil_ref": ref, **(extra_metadata or {})}}
+    body: dict = {
+        "account_id": _env("WHOP_COMPANY_ID"), "redirect_url": redirect_url,
+        "metadata": {"wil_ref": ref, **(extra_metadata or {})},
+    }
     if inline_plan:
-        body["plan"] = inline_plan
+        body["variant"] = inline_plan
     else:
-        body["plan_id"] = plan_id
+        body["variant_id"] = plan_id
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             response = await client.post(WHOP_CHECKOUT_CONFIG_URL, headers=_whop_headers(), json=body)
@@ -760,7 +764,7 @@ async def create_checkout_link(
     except Exception:
         return "", "", "bad-response"
     if inline_plan:
-        confirmed = data.get("plan") if isinstance(data.get("plan"), dict) else {}
+        confirmed = data.get("variant") if isinstance(data.get("variant"), dict) else (data.get("plan") if isinstance(data.get("plan"), dict) else {})
         for field in ("initial_price", "renewal_price"):
             if field in confirmed and not _same_price(confirmed[field], inline_plan[field]):
                 print(f"[paywall] prix confirmé par Whop ({field}={confirmed[field]}) différent du prix demandé ({inline_plan[field]})")
