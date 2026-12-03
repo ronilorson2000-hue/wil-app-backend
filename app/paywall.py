@@ -701,7 +701,9 @@ def inline_plan_body(plan: str, tier: int) -> dict:
         "product_id": _env("WHOP_PRODUCT_ID"),
         "currency": geo_pricing.CURRENCY_CODE,
         "billing_type": "renewal",
-        "initial_price": price,
+        # Dans le format actuel de Whop, « initial_price » est un frais de départ AJOUTÉ au premier prélèvement
+        # (6 + 6 = 12 € affichés au client) : on le met à 0, le client ne paie que le prix de l'abonnement.
+        "initial_price": 0,
         "renewal_price": price,
         "billing_period": 365 if plan == "yearly" else 30,
         "title": f"Wil App Pro {label} (palier {tier})",
