@@ -183,6 +183,7 @@ async def _create_session(amount: int, currency: str, email: str, name: str, pho
     body = {
         "amount": f"{amount}.00", "currency": currency, "description": "Wil App",
         "customer_email": email, "customer_name": name, "return_url": return_url, "metadata": metadata,
+        "fee_charge_mode": "ADD_ON",  # les frais du réseau sont payés par le client, en plus du prix
     }
     if phone:
         body["customer_phone"] = phone
@@ -206,6 +207,7 @@ async def _create_session(amount: int, currency: str, email: str, name: str, pho
 _T = {
     "fr": dict(title="Payer par mobile money", sub="Orange Money, MTN et autres : ton compte Wil App est créé avec ton e-mail, puis tu paies sur la page sécurisée de notre partenaire.",
                email="Ton e-mail", name="Ton nom", phone="Téléphone (facultatif)", monthly="1 mois d'accès", yearly="1 an d'accès",
+               fees="Les frais du réseau de paiement (variables selon le pays et le moyen choisi) s'ajoutent au montant sur la page suivante.",
                note="Paiement unique, sans renouvellement automatique : tu repayes quand tu veux prolonger.", go="Continuer vers le paiement",
                na="Le paiement par mobile money n'est pas disponible dans ton pays pour le moment.", back="Retour",
                bad_email="Adresse e-mail invalide.", bad_name="Merci d'indiquer ton nom.", fail="Le paiement n'a pas pu démarrer. Réessaie dans quelques minutes.",
@@ -215,6 +217,7 @@ _T = {
                missing="Paiement introuvable."),
     "en": dict(title="Pay with mobile money", sub="Orange Money, MTN and more: your Wil App account is created with your e-mail, then you pay on our partner's secure page.",
                email="Your e-mail", name="Your name", phone="Phone (optional)", monthly="1 month of access", yearly="1 year of access",
+               fees="Payment network fees (they vary by country and payment method) are added to the amount on the next page.",
                note="One-time payment, no automatic renewal: pay again whenever you want to extend.", go="Continue to payment",
                na="Mobile money payment is not available in your country yet.", back="Back",
                bad_email="Invalid e-mail address.", bad_name="Please enter your name.", fail="The payment could not start. Try again in a few minutes.",
@@ -224,6 +227,7 @@ _T = {
                missing="Payment not found."),
     "de": dict(title="Mit Mobile Money bezahlen", sub="Orange Money, MTN und mehr: Dein Wil-App-Konto wird mit deiner E-Mail erstellt, dann zahlst du auf der sicheren Seite unseres Partners.",
                email="Deine E-Mail", name="Dein Name", phone="Telefon (optional)", monthly="1 Monat Zugang", yearly="1 Jahr Zugang",
+               fees="Die Gebühren des Zahlungsnetzwerks (je nach Land und Zahlungsmittel unterschiedlich) werden auf der nächsten Seite zum Betrag addiert.",
                note="Einmalige Zahlung, keine automatische Verlängerung: Du zahlst erneut, wann du verlängern möchtest.", go="Weiter zur Zahlung",
                na="Mobile-Money-Zahlung ist in deinem Land derzeit nicht verfügbar.", back="Zurück",
                bad_email="Ungültige E-Mail-Adresse.", bad_name="Bitte gib deinen Namen an.", fail="Die Zahlung konnte nicht gestartet werden. Versuche es in ein paar Minuten erneut.",
@@ -233,6 +237,7 @@ _T = {
                missing="Zahlung nicht gefunden."),
     "es": dict(title="Pagar con mobile money", sub="Orange Money, MTN y más: tu cuenta de Wil App se crea con tu correo y luego pagas en la página segura de nuestro socio.",
                email="Tu correo", name="Tu nombre", phone="Teléfono (opcional)", monthly="1 mes de acceso", yearly="1 año de acceso",
+               fees="Las comisiones de la red de pago (varían según el país y el medio elegido) se suman al importe en la página siguiente.",
                note="Pago único, sin renovación automática: vuelves a pagar cuando quieras prolongar.", go="Continuar al pago",
                na="El pago con mobile money aún no está disponible en tu país.", back="Volver",
                bad_email="Correo no válido.", bad_name="Indica tu nombre.", fail="No se pudo iniciar el pago. Inténtalo de nuevo en unos minutos.",
@@ -242,6 +247,7 @@ _T = {
                missing="Pago no encontrado."),
     "pt": dict(title="Pagar com mobile money", sub="Orange Money, MTN e outros: a sua conta Wil App é criada com o seu e-mail e depois paga na página segura do nosso parceiro.",
                email="O seu e-mail", name="O seu nome", phone="Telefone (opcional)", monthly="1 mês de acesso", yearly="1 ano de acesso",
+               fees="As taxas da rede de pagamento (variam conforme o país e o meio escolhido) são acrescentadas ao valor na página seguinte.",
                note="Pagamento único, sem renovação automática: paga novamente quando quiser prolongar.", go="Continuar para o pagamento",
                na="O pagamento por mobile money ainda não está disponível no seu país.", back="Voltar",
                bad_email="E-mail inválido.", bad_name="Indique o seu nome.", fail="Não foi possível iniciar o pagamento. Tente novamente dentro de alguns minutos.",
@@ -251,6 +257,7 @@ _T = {
                missing="Pagamento não encontrado."),
     "it": dict(title="Paga con mobile money", sub="Orange Money, MTN e altri: il tuo account Wil App viene creato con la tua e-mail, poi paghi sulla pagina sicura del nostro partner.",
                email="La tua e-mail", name="Il tuo nome", phone="Telefono (facoltativo)", monthly="1 mese di accesso", yearly="1 anno di accesso",
+               fees="Le commissioni della rete di pagamento (variano in base al paese e al metodo scelto) vengono aggiunte all'importo nella pagina successiva.",
                note="Pagamento unico, senza rinnovo automatico: paghi di nuovo quando vuoi prolungare.", go="Continua al pagamento",
                na="Il pagamento con mobile money non è ancora disponibile nel tuo paese.", back="Indietro",
                bad_email="E-mail non valida.", bad_name="Inserisci il tuo nome.", fail="Impossibile avviare il pagamento. Riprova tra qualche minuto.",
@@ -309,7 +316,7 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
         f'<label for="e">{escape(s["email"])}</label><input id="e" type="email" name="email" required maxlength="254" autocomplete="email" value="{escape(email)}">'
         f'<label for="n">{escape(s["name"])}</label><input id="n" type="text" name="name" required maxlength="80" autocomplete="name" value="{escape(name)}">'
         f'<label for="p">{escape(s["phone"])}</label><input id="p" type="tel" name="phone" maxlength="20" autocomplete="tel" value="{escape(phone)}">'
-        f'<p class="note">{escape(s["note"])}</p><button class="btn" type="submit">{escape(s["go"])}</button></form>'
+        f'<p class="note">{escape(s["note"])}</p><p class="note">{escape(s["fees"])}</p><button class="btn" type="submit">{escape(s["go"])}</button></form>'
         f'<p><a href="{escape(to)}">{escape(s["back"])}</a></p>'
     )
     from app import login_code
