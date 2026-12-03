@@ -312,6 +312,9 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
         f'<p class="note">{escape(s["note"])}</p><button class="btn" type="submit">{escape(s["go"])}</button></form>'
         f'<p><a href="{escape(to)}">{escape(s["back"])}</a></p>'
     )
+    from app import login_code
+    if login_code.enabled():
+        body += f'<p><a href="/login/code?to={quote(to, safe="")}">✉️ {escape(login_code._T.get(lang, login_code._T["fr"])["title"])}</a></p>'
     page = _page(lang, body)
     if why:  # motif court (aucun secret) pour le diagnostic
         page.headers["X-Wil-Mobile"] = re.sub(r"[^A-Za-z0-9 ._:,-]", "-", why)[:160]

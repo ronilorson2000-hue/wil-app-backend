@@ -51,7 +51,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel
 
-from app import errors, geo_pricing, monitoring, paywall, ratelimit, saspay, stats, token_box
+from app import errors, geo_pricing, login_code, monitoring, paywall, ratelimit, saspay, stats, token_box
 from app.db import get_supabase
 from app.library_starter import get_starter_library
 from app.style_guide import get_style_guide
@@ -331,6 +331,7 @@ app = FastAPI(
 )
 app.include_router(paywall.router)
 app.include_router(saspay.router)
+app.include_router(login_code.router)
 
 # CORS = permet à l'app Flutter (qui tournera sur une autre adresse)
 # de communiquer avec ce backend sans être bloquée par le navigateur/OS.

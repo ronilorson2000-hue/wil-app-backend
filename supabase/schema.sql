@@ -179,3 +179,16 @@ create table if not exists mobile_payments (
 create index if not exists idx_mobile_payments_pending on mobile_payments (status, created_at);
 alter table mobile_access enable row level security;
 alter table mobile_payments enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- CONNEXION PAR CODE E-MAIL (comptes créés au paiement par mobile money).
+-- À exécuter une fois dans le SQL Editor de Supabase.
+-- ---------------------------------------------------------------------------
+create table if not exists login_codes (
+    email text primary key,
+    code_hash text not null,
+    expires_at timestamptz not null,
+    attempts int not null default 0,
+    created_at timestamptz not null default now()
+);
+alter table login_codes enable row level security;

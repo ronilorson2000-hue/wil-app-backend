@@ -109,6 +109,11 @@ def geo_checkout_ready() -> bool:
     return bool(geo_pricing.enabled() and _env("WHOP_API_KEY") and _env("WHOP_COMPANY_ID") and _env("WHOP_PRODUCT_ID"))
 
 
+def _mobile_login_offered() -> bool:
+    from app import login_code
+    return login_code.enabled()
+
+
 def _mobile_money_offered() -> bool:
     from app import saspay
     return saspay.available_for(geo_pricing.current_country())
@@ -131,6 +136,7 @@ def plan_prices() -> dict:
         "hasYearly": geo or bool(_env("WHOP_CHECKOUT_URL_YEARLY")),
         "tier": tier,  # 1 = tarif plein ; 2 à 4 = prix adapté au pays (un message l'indique au visiteur)
         "mobile": _mobile_money_offered(),  # pays en franc CFA et SasPay branché : lien « mobile money »
+        "mobileLogin": _mobile_money_offered() and _mobile_login_offered(),  # connexion par code reçu par e-mail
     }
 
 
@@ -1202,6 +1208,7 @@ function wilPwActions(returnPath) {
   }
   return html + '</div>' + (P.tier > 1 ? '<p class="wilpw-note">' + wilPwEsc(WIL_PW.geoNote) + '</p>' : '') + '<p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
     (P.mobile ? '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/mobile?to=' + encodeURIComponent(returnPath)) + '">📱 ' + wilPwEsc(WIL_PW.mobileLabel) + '</a>' : '') +
+    (P.mobileLogin ? '<a class="wilpw-link" href="' + wilPwEsc('/login/code?to=' + encodeURIComponent(returnPath)) + '">✉️ ' + wilPwEsc(WIL_PW.mobileLoginLabel) + '</a>' : '') +
     '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/done?to=' + encodeURIComponent(returnPath)) + '">' + wilPwEsc(WIL_PW.have) + '</a>';
 }
 // Carte gratuite (points forts) : lisible par tous, au-dessus des sections verrouillées.
@@ -1285,5 +1292,6 @@ def ui_js(tt) -> str:
         "feats": [tt("pw_pro_feat1"), tt("pw_pro_feat2"), tt("pw_pro_feat3")],
         "choose": tt("pw_choose"),
         "mobileLabel": tt("pw_pay_mobile"),
+        "mobileLoginLabel": tt("pw_login_email"),
     }
     return _UI_JS.replace("__L__", json.dumps(labels, ensure_ascii=False).replace("</", "<\\/")) + errors.error_js(tt)
