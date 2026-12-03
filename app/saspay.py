@@ -284,7 +284,7 @@ def _page(lang: str, body: str, extra_head: str = "") -> HTMLResponse:
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
-def _form_page(request: Request, to: str, plan: str, error: str = "", email: str = "", name: str = "", phone: str = "") -> HTMLResponse:
+def _form_page(request: Request, to: str, plan: str, error: str = "", email: str = "", name: str = "", phone: str = "", why: str = "") -> HTMLResponse:
     lang = _lang(request)
     s = _T.get(lang, _T["fr"])
     country = geo_pricing.country_of(request.headers)
@@ -312,7 +312,10 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
         f'<p class="note">{escape(s["note"])}</p><button class="btn" type="submit">{escape(s["go"])}</button></form>'
         f'<p><a href="{escape(to)}">{escape(s["back"])}</a></p>'
     )
-    return _page(lang, body)
+    page = _page(lang, body)
+    if why:  # motif court (aucun secret) pour le diagnostic
+        page.headers["X-Wil-Mobile"] = re.sub(r"[^A-Za-z0-9 ._:,-]", "-", why)[:160]
+    return page
 
 
 # ----------------------------------------------------------------- routes
@@ -351,7 +354,7 @@ async def mobile_start(request: Request):
     )
     if not session_id:
         print(f"[saspay] session impossible : {why}")
-        return _form_page(request, target, plan, s["fail"], email, name, phone)
+        return _form_page(request, target, plan, s["fail"], email, name, phone, "session:" + why)
     sb = get_supabase()
     try:
         await asyncio.to_thread(lambda: sb.table("mobile_payments").insert({
@@ -360,7 +363,7 @@ async def mobile_start(request: Request):
         }).execute())
     except Exception as exc:
         print(f"[saspay] enregistrement du paiement impossible : {str(exc)[:160]}")
-        return _form_page(request, target, plan, s["fail"], email, name, phone)
+        return _form_page(request, target, plan, s["fail"], email, name, phone, "db:" + str(exc)[:120])
     return RedirectResponse(url, status_code=303)
 
 
