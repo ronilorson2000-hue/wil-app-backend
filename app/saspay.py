@@ -445,10 +445,10 @@ async def saspay_webhook(request: Request):
     déclencheur et on relit auprès de SasPay (clé secrète) les paiements en attente des dernières 24 h.
     """
     body = await request.body()
-    if not os.getenv("SASPAY_WEBHOOK_SECRET", "").strip():
-        raise HTTPException(status_code=503, detail="Webhook non configuré.")
+    # Toujours répondre 200 (SasPay envoie un message d'essai à la création du webhook et refuse une adresse qui répond
+    # une erreur) ; mais rien n'est fait sans signature valide, et même alors le message ne sert que de déclencheur.
     if not _signature_ok(request.headers, body):
-        raise HTTPException(status_code=401, detail="Signature invalide.")
+        return JSONResponse({"ok": True, "ignored": True})
     sb = get_supabase()
     if enabled() and sb and request.headers.get("x-webhook-event", "").startswith("transaction."):
         since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
