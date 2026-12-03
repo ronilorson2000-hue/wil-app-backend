@@ -884,7 +884,8 @@ async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", d
         if not link:
             # Pas de repli sur un lien fixe : son prix pourrait différer de celui affiché.
             print(f"[paywall] paiement au prix du pays impossible ({reason})")
-            raise HTTPException(status_code=503, detail="Le paiement n'est pas disponible pour le moment. Réessaie dans quelques minutes.")
+            raise HTTPException(status_code=503, detail="Le paiement n'est pas disponible pour le moment. Réessaie dans quelques minutes.",
+                                headers={"X-Wil-Checkout": f"geo-fail-{reason}"[:120]})
         response = RedirectResponse(link)
         response.headers["X-Wil-Checkout"] = f"geo-tier{tier}"
     else:
