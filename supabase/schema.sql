@@ -153,3 +153,29 @@ begin
     on conflict (day, kind, name, country, source) do update set n = visit_counts.n + excluded.n;
 end $$;
 revoke all on function bump_visits(jsonb) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- PAIEMENT MOBILE MONEY (SasPay) : comptes créés au paiement par e-mail, et leur durée d'accès.
+-- À exécuter une fois dans le SQL Editor de Supabase.
+-- ---------------------------------------------------------------------------
+create table if not exists mobile_access (
+    uid text primary key,
+    email text not null,
+    paid_until timestamptz not null,
+    created_at timestamptz not null default now()
+);
+create table if not exists mobile_payments (
+    session_id text primary key,
+    ref text not null unique,
+    uid text not null,
+    email text not null,
+    plan text not null check (plan in ('monthly', 'yearly')),
+    amount numeric not null,
+    currency text not null,
+    status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
+    created_at timestamptz not null default now(),
+    applied_at timestamptz
+);
+create index if not exists idx_mobile_payments_pending on mobile_payments (status, created_at);
+alter table mobile_access enable row level security;
+alter table mobile_payments enable row level security;

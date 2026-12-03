@@ -109,6 +109,11 @@ def geo_checkout_ready() -> bool:
     return bool(geo_pricing.enabled() and _env("WHOP_API_KEY") and _env("WHOP_COMPANY_ID") and _env("WHOP_PRODUCT_ID"))
 
 
+def _mobile_money_offered() -> bool:
+    from app import saspay
+    return saspay.available_for(geo_pricing.current_country())
+
+
 def plan_prices() -> dict:
     """
     Prix affichés (réglables sans toucher au code : voir app/geo_pricing.py). Selon le pays du visiteur quand le
@@ -125,6 +130,7 @@ def plan_prices() -> dict:
         "savePct": save_pct,
         "hasYearly": geo or bool(_env("WHOP_CHECKOUT_URL_YEARLY")),
         "tier": tier,  # 1 = tarif plein ; 2 à 4 = prix adapté au pays (un message l'indique au visiteur)
+        "mobile": _mobile_money_offered(),  # pays en franc CFA et SasPay branché : lien « mobile money »
     }
 
 
@@ -321,6 +327,9 @@ def webhook_grant_for(buyer: dict) -> tuple[str, str] | None:
 
 
 async def membership_status(user_id: str, force: bool = False) -> tuple[bool, str | None]:
+    if user_id.startswith("sp_"):  # compte créé au paiement par mobile money (SasPay) : accès lu dans notre base
+        from app import saspay
+        return await saspay.status(user_id)
     confirmed = _grants_by_user.get(user_id)
     if confirmed and time.time() - confirmed < BRIDGE_SECONDS:
         # Paiement confirmé par Whop (webhook) : actif tout de suite, sans attendre l'API de liste. On demande quand
@@ -1185,6 +1194,7 @@ function wilPwActions(returnPath) {
     html += card('monthly', WIL_PW.planMonthly, P.monthly, WIL_PW.perMonth, true, '');
   }
   return html + '</div>' + (P.tier > 1 ? '<p class="wilpw-note">' + wilPwEsc(WIL_PW.geoNote) + '</p>' : '') + '<p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
+    (P.mobile ? '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/mobile?to=' + encodeURIComponent(returnPath)) + '">📱 ' + wilPwEsc(WIL_PW.mobileLabel) + '</a>' : '') +
     '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/done?to=' + encodeURIComponent(returnPath)) + '">' + wilPwEsc(WIL_PW.have) + '</a>';
 }
 // Carte gratuite (points forts) : lisible par tous, au-dessus des sections verrouillées.
@@ -1267,5 +1277,6 @@ def ui_js(tt) -> str:
         "plans": plan_prices(),
         "feats": [tt("pw_pro_feat1"), tt("pw_pro_feat2"), tt("pw_pro_feat3")],
         "choose": tt("pw_choose"),
+        "mobileLabel": tt("pw_pay_mobile"),
     }
     return _UI_JS.replace("__L__", json.dumps(labels, ensure_ascii=False).replace("</", "<\\/")) + errors.error_js(tt)
