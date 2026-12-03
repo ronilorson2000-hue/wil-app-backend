@@ -199,3 +199,17 @@ async def login_code_verify(request: Request):
     response = RedirectResponse(target, status_code=303)
     paywall._grant_login(response, saspay.uid_for(email), email)
     return response
+
+
+@router.get("/internal/mail-test", include_in_schema=False)
+async def mail_test(key: str = "", to: str = ""):
+    """Envoie un e-mail de test (réservé : exige la clé STATS_KEY) pour vérifier Resend sans avoir de compte client."""
+    from fastapi import HTTPException
+    expected = os.getenv("STATS_KEY", "").strip()
+    if not expected or not hmac.compare_digest(expected.encode(), key.encode()):
+        raise HTTPException(status_code=404, detail="Introuvable.")
+    to = to.strip().lower()
+    if not enabled() or not _EMAIL.match(to):
+        return {"sent": False, "why": "mail-non-configure-ou-adresse-invalide"}
+    ok = await _send_mail(to, "Test Wil App", "Ceci est un e-mail de test de Wil App. Si tu le lis, l'envoi fonctionne.")
+    return {"sent": ok}
