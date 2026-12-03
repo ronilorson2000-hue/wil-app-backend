@@ -85,6 +85,15 @@ def classify(status: int, detail) -> tuple[str, dict]:
     extra: dict = {}
     if low.startswith("erreur api") or "erreur du service d'analyse" in low or "erreur réseau vers" in low or "impossible de récupérer" in low:
         upstream = re.search(r"\b(\d{3})\b", text)
+        # Diagnostic sans secret : numéro de code de l'IA et nature du refus (quota / surcharge), jamais le message brut.
+        if upstream:
+            extra["upstream"] = upstream.group(1)
+        if any(w in low for w in ("quota", "exhausted", "billing", "spending")):
+            extra["upstream_kind"] = "quota"
+        elif any(w in low for w in ("overload", "high demand", "unavailable")):
+            extra["upstream_kind"] = "overloaded"
+        elif any(w in low for w in ("api key", "permission", "not found", "credit")):
+            extra["upstream_kind"] = "config"
         if "erreur réseau" in low or (upstream and upstream.group(1) in _UPSTREAM_BUSY):
             return "busy", extra
         return "service_unavailable", extra
