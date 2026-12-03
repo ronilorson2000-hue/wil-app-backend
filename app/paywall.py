@@ -52,7 +52,8 @@ OAUTH_TTL_SECONDS = 10 * 60
 FREE_TTL_SECONDS = 365 * 24 * 3600
 ENTITLEMENT_CACHE_SECONDS = 120
 ACTIVE_STATUSES = ("active", "trialing", "canceling")
-FREE_LIMITS = {"video": 1, "account": 1}  # ancien essai unique (cookie), plus utilisé pour bloquer
+FREE_LIMITS = {"video": 1, "account": 1}  # types d'analyse suivis dans le cookie d'essai (le plafond est FREE_TOTAL ci-dessous)
+FREE_TOTAL = 1  # UNE seule analyse gratuite au total, vidéo OU compte TikTok (réglable : FREE_ANALYSES_TOTAL)
 
 
 APP_TOKEN_HEADER = "x-wil-app-token"
@@ -403,7 +404,7 @@ def _free_counts(request: Request) -> dict:
 
 def check_free_analysis(request: Request, kind: str, subscribed: bool) -> None:
     """
-    Chaque visiteur a droit à UNE analyse gratuite (vidéo, compte) ; la suivante est refusée tout de suite, avant
+    Chaque visiteur a droit à UNE seule analyse gratuite au total (vidéo OU compte) ; la suivante est refusée tout de suite, avant
     l'envoi de la vidéo, avec l'offre d'abonnement. Filet de sécurité en plus (le cookie peut être effacé) :
     FREE_ANALYSES_PER_DAY (5 par défaut) analyses gratuites par jour et par adresse IP.
     """
@@ -427,8 +428,18 @@ def check_free_analysis(request: Request, kind: str, subscribed: bool) -> None:
         raise HTTPException(status_code=402, detail="Votre analyse gratuite est utilisée. Abonnez-vous pour continuer.")
 
 
+def _free_total() -> int:
+    try:
+        return max(0, int(os.getenv("FREE_ANALYSES_TOTAL", str(FREE_TOTAL))))
+    except ValueError:
+        return FREE_TOTAL
+
+
 def free_quota_left(request: Request, kind: str) -> int:
-    return max(0, FREE_LIMITS.get(kind, 0) - _free_counts(request).get(kind, 0))
+    """Analyses gratuites restantes : un seul essai PARTAGÉ entre l'analyse de vidéo et celle du compte TikTok."""
+    if kind not in FREE_LIMITS:
+        return 0
+    return max(0, _free_total() - sum(_free_counts(request).values()))
 
 
 def mark_free_used(response, request: Request, kind: str) -> None:
