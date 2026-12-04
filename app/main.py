@@ -559,13 +559,28 @@ def home_head():
     return
 
 
-def _pricing_cards_html(tt, return_to: str = "/app") -> str:
+def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
     """
     Grille des tarifs (Gratuit + Découverte + Pro + Élite) avec bascule mensuel / annuel, aux prix du pays du visiteur.
     Partagée par la section « Tarifs » de la page d'accueil et par la page /pricing.
     """
     prices = paywall.plan_prices()
     pct = prices["savePct"]
+    # Thème : clair (page /pricing) ou sombre (page d'accueil).
+    if dark:
+        c_card, c_border, c_best = "bg-white/[0.04]", "border border-white/15", "border-2 border-violet-500 shadow-lg shadow-violet-900/40"
+        c_name, c_price, c_text, c_check = "text-white", "text-sky-300", "text-slate-300", "text-emerald-400"
+        c_head, c_credit, c_per = "text-white", "text-violet-300", "text-slate-400"
+        c_free_cta = "bg-white/10 text-white hover:bg-white/20"
+        tog_on, tog_off, badge_on, badge_off = "border-violet-500 bg-violet-600 text-white", "border-white/20 bg-white/5 text-slate-300", "text-green-200", "text-emerald-400"
+        c_note = "text-slate-500"
+    else:
+        c_card, c_border, c_best = "bg-white", "border border-violet-300", "border-2 border-violet-600 shadow-lg shadow-violet-200"
+        c_name, c_price, c_text, c_check = "text-slate-900", "text-blue-600", "text-slate-700", "text-green-600"
+        c_head, c_credit, c_per = "text-slate-900", "text-violet-700", "text-slate-400"
+        c_free_cta = "bg-slate-100 text-slate-800 hover:bg-slate-200"
+        tog_on, tog_off, badge_on, badge_off = "border-violet-600 bg-violet-600 text-white", "border-violet-300 bg-white text-slate-600", "text-green-200", "text-green-600"
+        c_note = "text-slate-500"
     names = {"discovery": tt("plan_disc_name"), "pro": tt("plan_pro_name"), "elite": tt("plan_elite_name")}
     feats = {
         "discovery": [tt(f"plan_disc_f{i}") for i in range(1, 9)],
@@ -579,51 +594,51 @@ def _pricing_cards_html(tt, return_to: str = "/app") -> str:
 
     def li(text: str, head: bool = False) -> str:
         if head:
-            return f'<li class="font-bold text-slate-900 mb-2">{_esc_html(text)}</li>'
-        return f'<li class="relative pl-5 mb-2"><span class="absolute left-0 text-green-600 font-bold">✓</span>{_esc_html(text)}</li>'
+            return f'<li class="font-bold {c_head} mb-2">{_esc_html(text)}</li>'
+        return f'<li class="relative pl-5 mb-2"><span class="absolute left-0 {c_check} font-bold">✓</span>{_esc_html(text)}</li>'
 
     free_card = f"""
-      <div class="relative flex flex-col bg-white border border-violet-300 rounded-2xl p-5 pt-6">
-        <h3 class="font-bold text-lg text-center">{_esc_html(tt("plan_free_name"))}</h3>
-        <div class="text-3xl font-bold text-center text-blue-600 mt-2">{_esc_html(tt("plan_free_price"))}</div>
+      <div class="relative flex flex-col {c_card} {c_border} rounded-2xl p-5 pt-6">
+        <h3 class="font-bold text-lg text-center {c_name}">{_esc_html(tt("plan_free_name"))}</h3>
+        <div class="text-3xl font-bold text-center {c_price} mt-2">{_esc_html(tt("plan_free_price"))}</div>
         <p class="text-center text-xs font-bold text-slate-400 mt-1 mb-4">&nbsp;</p>
-        <ul class="text-[13px] leading-snug text-slate-700 mb-5 flex-1">{li(tt("plan_free_f1"))}{li(tt("plan_free_f2"))}</ul>
-        <a href="{_esc_html(return_to)}" class="block text-center px-3 py-3 rounded-xl bg-slate-100 text-slate-800 font-bold text-sm hover:bg-slate-200 transition">{_esc_html(tt("plan_free_cta"))}</a>
+        <ul class="text-[13px] leading-snug {c_text} mb-5 flex-1">{li(tt("plan_free_f1"))}{li(tt("plan_free_f2"))}</ul>
+        <a href="{_esc_html(return_to)}" class="block text-center px-3 py-3 rounded-xl {c_free_cta} font-bold text-sm transition">{_esc_html(tt("plan_free_cta"))}</a>
       </div>"""
     cards = free_card
     for lv in prices["levels"]:
         key = lv["key"]
         best = key == "pro"
-        border = "border-2 border-violet-600 shadow-lg shadow-violet-200" if best else "border border-violet-300"
+        border = c_best if best else c_border
         badge = (f'<span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-violet-600 text-white text-[11px] font-bold px-3 py-1 rounded-full whitespace-nowrap">'
                  f'{_esc_html(tt("plan_popular"))}</span>') if best else ""
         items = "".join(li(f, head=(i == 0 and key != "discovery")) for i, f in enumerate(feats[key]))
         credits_line = tt("plan_credits").replace("{n}", str(lv["credits"]))
         cta = tt("plan_cta").replace("{name}", names[key])
         cards += f"""
-      <div class="wil-plan relative flex flex-col bg-white {border} rounded-2xl p-5 pt-6" data-m="{_esc_html(lv['monthly'])}" data-y="{_esc_html(lv['yearly'])}" data-ym="{_esc_html(lv['yearlyPerMonth'])}">
+      <div class="wil-plan relative flex flex-col {c_card} {border} rounded-2xl p-5 pt-6" data-m="{_esc_html(lv['monthly'])}" data-y="{_esc_html(lv['yearly'])}" data-ym="{_esc_html(lv['yearlyPerMonth'])}">
         {badge}
-        <h3 class="font-bold text-lg text-center">{_esc_html(names[key])}</h3>
-        <div class="text-3xl font-bold text-center text-blue-600 mt-2"><span class="wil-price">{_esc_html(lv['monthly'])}</span><span class="wil-per text-sm font-semibold text-slate-400"> {_esc_html(tt("plan_per_month"))}</span></div>
+        <h3 class="font-bold text-lg text-center {c_name}">{_esc_html(names[key])}</h3>
+        <div class="text-3xl font-bold text-center {c_price} mt-2"><span class="wil-price">{_esc_html(lv['monthly'])}</span><span class="wil-per text-sm font-semibold {c_per}"> {_esc_html(tt("plan_per_month"))}</span></div>
         <p class="wil-equiv text-center text-xs font-bold text-green-600 min-h-[1rem] mt-1 mb-1">&nbsp;</p>
-        <p class="text-center text-sm font-extrabold text-violet-700 mb-4">{_esc_html(credits_line)}</p>
-        <ul class="text-[13px] leading-snug text-slate-700 mb-5 flex-1">{items}</ul>
+        <p class="text-center text-sm font-extrabold {c_credit} mb-4">{_esc_html(credits_line)}</p>
+        <ul class="text-[13px] leading-snug {c_text} mb-5 flex-1">{items}</ul>
         <a class="wil-cta block text-center px-3 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 transition" data-hm="{href(key, 'monthly')}" data-hy="{href(key, 'yearly')}" href="{href(key, 'monthly')}">{_esc_html(cta)}</a>
       </div>"""
     cost_note = tt("plan_credit_note").format(**plans.cost_note_values())
-    geo_note = f'<p class="text-center text-xs text-slate-500 mt-4">{_esc_html(tt("pw_geo_note"))}</p>' if prices["tier"] > 1 else ""
+    geo_note = f'<p class="text-center text-xs {c_note} mt-4">{_esc_html(tt("pw_geo_note"))}</p>' if prices["tier"] > 1 else ""
     labels = json.dumps({"month": tt("plan_per_month"), "year": tt("plan_per_year"), "equiv": tt("plan_equiv")}, ensure_ascii=False).replace("</", "<\\/")
     return f"""
       <div id="wil-pricing" class="max-w-6xl mx-auto">
         <div class="flex justify-center gap-2 mb-8">
-          <button type="button" data-p="monthly" class="wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 border-violet-600 bg-violet-600 text-white">{_esc_html(tt("plan_toggle_monthly"))}</button>
-          <button type="button" data-p="yearly" class="wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 border-violet-300 bg-white text-slate-600">{_esc_html(tt("plan_toggle_yearly"))} <span class="wil-badge text-green-600">{_esc_html(tt("plan_yearly_badge").replace("{pct}", str(pct)))}</span></button>
+          <button type="button" data-p="monthly" class="wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 {tog_on}">{_esc_html(tt("plan_toggle_monthly"))}</button>
+          <button type="button" data-p="yearly" class="wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 {tog_off}">{_esc_html(tt("plan_toggle_yearly"))} <span class="wil-badge {badge_off}">{_esc_html(tt("plan_yearly_badge").replace("{pct}", str(pct)))}</span></button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">{cards}
         </div>
-        <p class="text-center text-xs text-slate-500 mt-6">{_esc_html(cost_note)}</p>
+        <p class="text-center text-xs {c_note} mt-6">{_esc_html(cost_note)}</p>
         {geo_note}
-        <p class="text-center text-xs text-slate-400 mt-2">{_esc_html(tt("pw_cancel_anytime"))}</p>
+        <p class="text-center text-xs {c_note} mt-2">{_esc_html(tt("pw_cancel_anytime"))}</p>
       </div>
       <script>
       (function () {{
@@ -634,9 +649,9 @@ def _pricing_cards_html(tt, return_to: str = "/app") -> str:
           var yearly = p === 'yearly';
           root.querySelectorAll('.wil-tog').forEach(function (b) {{
             var on = b.getAttribute('data-p') === p;
-            b.className = 'wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 ' + (on ? 'border-violet-600 bg-violet-600 text-white' : 'border-violet-300 bg-white text-slate-600');
+            b.className = 'wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 ' + (on ? {tog_on!r} : {tog_off!r});
             var badge = b.querySelector('.wil-badge');
-            if (badge) {{ badge.className = 'wil-badge ' + (on ? 'text-green-200' : 'text-green-600'); }}
+            if (badge) {{ badge.className = 'wil-badge ' + (on ? {badge_on!r} : {badge_off!r}); }}
           }});
           root.querySelectorAll('.wil-plan').forEach(function (c) {{
             c.querySelector('.wil-price').textContent = c.getAttribute(yearly ? 'data-y' : 'data-m');
@@ -665,381 +680,8 @@ def home(request: Request):
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
     lang_menu = _language_menu_html(lang, "/")
-
-    # Témoignages : faux avis pour le lancement (aucun vrai utilisateur
-    # cité), à remplacer par de vrais témoignages dès qu'ils existent —
-    # inspirés dans leur présentation (défilement horizontal en continu)
-    # d'une page d'accueil concurrente vue par l'utilisateur, mais avec
-    # un contenu qui reflète les vraies fonctionnalités de Wil App.
-    #
-    # Les témoignages 1 à 7 sont accompagnés d'une capture d'écran TikTok
-    # Studio (vues, engagement, récompenses de créateurs) choisie par
-    # l'utilisateur comme "preuve de résultat" — décision explicite de sa
-    # part après qu'on l'ait prévenu que ces captures ne montrent pas
-    # Wil App et ne prouvent pas de lien de cause à effet réel avec
-    # l'app. Les témoignages suivants (8+) restent uniquement textuels.
-    TESTIMONIAL_PROOF_IMAGE_COUNT = 7
-    TESTIMONIAL_TOTAL_COUNT = 13
-    _TESTIMONIAL_GRADIENTS = [
-        "from-blue-600 to-sky-400",
-        "from-purple-500 to-pink-400",
-        "from-emerald-500 to-teal-400",
-        "from-orange-500 to-amber-400",
-        "from-rose-500 to-red-400",
-        "from-indigo-500 to-blue-400",
-    ]
-
-    def testimonial_card(i: int) -> str:
-        gradient = _TESTIMONIAL_GRADIENTS[(i - 1) % len(_TESTIMONIAL_GRADIENTS)]
-        name = tt(f"testimonial_{i}_name")
-        image_html = (
-            f'<img src="/static/testimonials/{i}.png" alt="" class="w-full h-28 sm:h-40 object-cover object-top" loading="lazy" />'
-            if i <= TESTIMONIAL_PROOF_IMAGE_COUNT
-            else ""
-        )
-        return f'''<div class="testimonial-card bg-violet-300 border border-violet-400 rounded-2xl overflow-hidden">
-              {image_html}
-              <div class="p-4 sm:p-6">
-                <p class="text-xs sm:text-sm text-slate-800 leading-relaxed mb-3 sm:mb-4">"{tt(f"testimonial_{i}_quote")}"</p>
-                <div class="flex items-center gap-2 sm:gap-3">
-                  <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br {gradient} flex items-center justify-center text-white font-bold text-xs sm:text-sm flex-shrink-0">{name[0]}</div>
-                  <div>
-                    <p class="font-semibold text-xs sm:text-sm text-slate-900">{name}</p>
-                    <p class="text-[11px] sm:text-xs text-slate-700">{tt(f"testimonial_{i}_role")}</p>
-                  </div>
-                </div>
-              </div>
-            </div>'''
-
-    testimonial_cards_html = "".join(testimonial_card(i) for i in list(range(1, TESTIMONIAL_TOTAL_COUNT + 1)) * 2)
-
-    return f"""
-    <html lang="{lang}">
-      <head>
-        <meta charset="utf-8">
-        <title>{_html.escape(tt("seo_title"))}</title>
-        <meta name="description" content="{_html.escape(tt("seo_desc"), quote=True)}">
-        <link rel="canonical" href="{SITE_URL}/">
-        <meta property="og:type" content="website">
-        <meta property="og:site_name" content="Wil App">
-        <meta property="og:title" content="{_html.escape(tt("seo_title"), quote=True)}">
-        <meta property="og:description" content="{_html.escape(tt("seo_desc"), quote=True)}">
-        <meta property="og:url" content="{SITE_URL}/">
-        <meta property="og:image" content="{SITE_URL}/static/logo-mark.png">
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
-        <link rel="icon" type="image/png" sizes="192x192" href="/static/favicon-192.png?v=2">
-        <link rel="apple-touch-icon" href="/static/favicon-192.png?v=2">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>
-          tailwind.config = {{ theme: {{ extend: {{ fontFamily: {{ sans: ['Inter', 'system-ui', 'sans-serif'] }} }} }} }};
-        </script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
-        <script src="/static/hero3d.js" defer></script>
-        <style>
-          html {{ overflow-x: hidden; }}
-          body {{ font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }}
-          {_VIOLET_BUTTONS_CSS}
-          #hero-3d {{ opacity: 0; transition: opacity 1.2s ease; }}
-          #hero-3d.ready {{ opacity: 1; }}
-          .reveal {{ opacity: 0; transform: translateY(28px); transition: opacity 0.7s ease, transform 0.7s ease; }}
-          .reveal.is-visible {{ opacity: 1; transform: translateY(0); }}
-          @media (prefers-reduced-motion: reduce) {{
-            .reveal {{ opacity: 1; transform: none; transition: none; }}
-          }}
-          .testimonial-track {{ display: flex; gap: 1rem; overflow-x: auto; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 0 0.25rem; }}
-          .testimonial-track::-webkit-scrollbar {{ display: none; }}
-          .testimonial-card {{ flex-shrink: 0; width: 200px; }}
-          @media (min-width: 640px) {{
-            .testimonial-card {{ width: 260px; }}
-          }}
-        </style>
-      </head>
-      <body class="bg-white text-slate-900 antialiased overflow-x-hidden">
-
-        <div class="relative overflow-hidden" style="background: radial-gradient(ellipse at 50% 0%, #4C1D95 0%, #0D0A18 62%);">
-          <canvas id="hero-3d" class="absolute inset-0 w-full h-full" aria-hidden="true"></canvas>
-          <div class="pointer-events-none absolute inset-0" style="background: radial-gradient(ellipse at center, rgba(13,10,24,0.66) 0%, rgba(13,10,24,0.28) 55%, rgba(13,10,24,0.5) 100%);"></div>
-
-          <nav class="flex items-center justify-between max-w-6xl mx-auto px-6 py-5 relative z-10">
-            <div class="flex items-center gap-2">
-              <img src="/static/logo-mark.png" alt="" width="36" height="36" class="w-9 h-9 rounded-full">
-              <span class="font-bold text-lg text-white">Wil App</span>
-            </div>
-            <div class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-200">
-              <a href="/services" class="hover:text-white">{tt("nav_services")}</a>
-              <a href="#how-it-works" class="hover:text-white">{tt("nav_how_it_works")}</a>
-              <a href="#pricing" class="hover:text-white">{tt("nav_pricing")}</a>
-              {lang_menu}
-            </div>
-            <div class="flex items-center gap-2">
-              <details class="md:hidden relative">
-                <summary class="list-none cursor-pointer p-2 -mr-1 text-white">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5" />
-                  </svg>
-                </summary>
-                <div class="fixed right-4 top-20 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-2 z-30 text-sm font-medium text-slate-600">
-                  <a href="/services" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_services")}</a>
-                  <a href="#how-it-works" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_how_it_works")}</a>
-                  <a href="#pricing" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_pricing")}</a>
-                  <div class="border-t border-slate-100 mt-2 pt-2">
-                    {lang_menu}
-                  </div>
-                </div>
-              </details>
-              <a href="/app" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition">{tt("nav_login")}</a>
-            </div>
-          </nav>
-
-          <header class="relative z-10 max-w-3xl mx-auto text-center px-6 pt-16 pb-16 sm:pt-24 sm:pb-24">
-            <div class="inline-block px-4 py-1.5 rounded-full bg-white/10 border border-white/20 text-sky-200 text-xs font-semibold mb-6">
-              {tt("hero_badge")}
-            </div>
-            <h1 class="text-3xl sm:text-5xl font-bold tracking-tight leading-tight mb-5 text-white">
-              {tt("hero_title_1")}<span class="italic bg-gradient-to-r from-sky-300 to-blue-400 bg-clip-text text-transparent" style="padding-right:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone">{tt("hero_title_2")}</span>
-            </h1>
-            <p class="text-sm sm:text-lg text-slate-300 mb-10 leading-relaxed">
-              {tt("hero_subtitle")}
-            </p>
-            <div class="flex flex-col items-center gap-3">
-              <a href="/app"
-                 class="inline-flex w-full max-w-xs sm:w-auto sm:max-w-none whitespace-nowrap items-center justify-center px-8 py-3 sm:px-20 sm:py-5 rounded-xl bg-blue-600 text-white text-base sm:text-2xl font-bold shadow-lg shadow-blue-600/30 hover:bg-violet-600 hover:-translate-y-0.5 hover:shadow-violet-500/50 transition-all duration-200">
-                {tt("hero_cta_start")}
-              </a>
-              <p class="text-xs text-slate-400">{tt("trust_line")}</p>
-            </div>
-          </header>
-        </div>
-
-        <div class="max-w-5xl mx-auto px-6">
-
-          <section id="how-it-works" class="pt-12 pb-10 sm:pt-16 sm:pb-20">
-            <h2 class="text-2xl sm:text-3xl font-bold text-center mb-14">{tt("hiw_title")}</h2>
-            <div class="grid sm:grid-cols-3 gap-3 sm:gap-6">
-              <div class="reveal bg-violet-300 border border-violet-400 rounded-2xl p-4 sm:p-7" style="transition-delay:0s">
-                <div class="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-blue-700 text-white flex items-center justify-center mb-3 sm:mb-4">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5 sm:w-8 sm:h-8">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l3 3m0 0l-3 3m3-3H3" />
-                  </svg>
-                </div>
-                <h3 class="font-bold text-base mb-2">{tt("hiw_1_title")}</h3>
-                <p class="text-slate-800 text-sm leading-relaxed">{tt("hiw_1_desc")}</p>
-              </div>
-              <div class="reveal bg-violet-300 border border-violet-400 rounded-2xl p-4 sm:p-7" style="transition-delay:0.12s">
-                <div class="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-blue-700 text-white flex items-center justify-center mb-3 sm:mb-4">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5 sm:w-8 sm:h-8">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
-                  </svg>
-                </div>
-                <h3 class="font-bold text-base mb-2">{tt("hiw_2_title")}</h3>
-                <p class="text-slate-800 text-sm leading-relaxed">{tt("hiw_2_desc")}</p>
-              </div>
-              <div class="reveal bg-violet-300 border border-violet-400 rounded-2xl p-4 sm:p-7" style="transition-delay:0.24s">
-                <div class="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-blue-700 text-white flex items-center justify-center mb-3 sm:mb-4">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5 sm:w-8 sm:h-8">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                  </svg>
-                </div>
-                <h3 class="font-bold text-base mb-2">{tt("hiw_3_title")}</h3>
-                <p class="text-slate-800 text-sm leading-relaxed">{tt("hiw_3_desc")}</p>
-              </div>
-            </div>
-          </section>
-
-          <section id="results" class="py-10 sm:py-20 border-t border-slate-100">
-            <h2 class="text-2xl sm:text-3xl font-bold text-center mb-2">{tt("results_title")}</h2>
-            <p class="text-sm sm:text-base text-slate-500 text-center mb-10 sm:mb-14">{tt("results_subtitle")}</p>
-          </section>
-          <div class="relative w-screen left-1/2 -translate-x-1/2 py-2 -mt-10 sm:-mt-14 mb-10 sm:mb-20">
-            <button onclick="scrollTestimonials(-1)" aria-label="{tt("results_prev")}" type="button"
-                    class="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-600 hover:text-blue-600 active:scale-90 transition">‹</button>
-            <div id="testimonial-track" class="testimonial-track">
-              {testimonial_cards_html}
-            </div>
-            <button onclick="scrollTestimonials(1)" aria-label="{tt("results_next")}" type="button"
-                    class="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-600 hover:text-blue-600 active:scale-90 transition">›</button>
-          </div>
-
-          <section id="pricing" class="py-12 sm:py-20 border-t border-slate-100">
-            <h2 class="text-2xl sm:text-3xl font-bold text-center mb-2">{tt("plan_section_title")}</h2>
-            <p class="text-sm sm:text-base text-slate-500 text-center mb-10 sm:mb-12">{tt("plan_section_sub")}</p>
-            {_pricing_cards_html(tt)}
-          </section>
-
-          <section id="faq" class="py-20 border-t border-slate-100">
-            <h2 class="text-2xl sm:text-3xl font-bold text-center mb-14">{tt("faq_title")}</h2>
-            <div class="max-w-2xl mx-auto space-y-3">
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q1")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a1")}</p>
-              </details>
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0.08s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q2")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a2")}</p>
-              </details>
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0.16s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q3")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a3")}</p>
-              </details>
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0.24s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q4")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a4")}</p>
-              </details>
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q6")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a6")}</p>
-              </details>
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q7")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a7")}</p>
-              </details>
-              <details class="reveal group bg-violet-300 border border-violet-400 rounded-2xl p-6" style="transition-delay:0.32s">
-                <summary class="font-semibold cursor-pointer list-none flex items-center justify-between gap-4">
-                  {tt("faq_q5")}
-                  <span class="flex-shrink-0 text-violet-900 text-xl leading-none group-open:rotate-45 transition-transform">+</span>
-                </summary>
-                <p class="text-slate-800 text-sm leading-relaxed mt-3">{tt("faq_a5")} <a href="mailto:contact.wilapp@proton.me" class="text-blue-600 font-medium hover:text-blue-700">contact.wilapp@proton.me</a>.</p>
-              </details>
-            </div>
-          </section>
-        </div>
-
-        <footer class="bg-violet-300 text-violet-950 mt-10">
-          <div class="max-w-6xl mx-auto px-6 py-8 sm:py-14 grid grid-cols-2 sm:grid-cols-3 gap-6 sm:gap-10">
-            <div class="col-span-2 sm:col-span-1">
-              <div class="flex items-center gap-2 mb-3">
-                <img src="/static/logo-mark.png" alt="" width="36" height="36" class="w-9 h-9 rounded-full">
-                <span class="font-bold text-lg text-violet-950">Wil App</span>
-              </div>
-              <p class="text-sm text-violet-900 leading-relaxed mb-4">{tt("hero_subtitle")}</p>
-              <a href="https://wa.me/447446953451" target="_blank" rel="noopener"
-                 class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-900 hover:bg-violet-800 transition text-sm font-medium text-white">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4">
-                  <path d="M12.04 2c-5.52 0-10 4.48-10 10 0 1.77.46 3.44 1.26 4.89L2 22l5.25-1.28A9.96 9.96 0 0012.04 22c5.52 0 10-4.48 10-10s-4.48-10-10-10zm0 18.2c-1.6 0-3.14-.43-4.47-1.24l-.32-.19-3.12.76.79-3.04-.2-.31A8.18 8.18 0 013.84 12c0-4.53 3.68-8.2 8.2-8.2s8.2 3.68 8.2 8.2-3.67 8.2-8.2 8.2zm4.5-6.13c-.25-.12-1.45-.72-1.68-.8-.23-.08-.39-.12-.56.12-.16.25-.64.8-.78.96-.14.16-.29.18-.53.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.16-.25.25-.41.08-.16.04-.31-.02-.43-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.16 0-.43.06-.65.31-.23.25-.86.84-.86 2.05s.88 2.38 1 2.55c.12.16 1.73 2.64 4.19 3.7.59.25 1.05.4 1.41.52.59.19 1.13.16 1.55.1.47-.07 1.45-.59 1.66-1.16.2-.57.2-1.06.14-1.16-.06-.1-.22-.16-.47-.28z"/>
-                </svg>
-                {tt("footer_whatsapp")}
-              </a>
-            </div>
-            <div>
-              <h4 class="font-semibold text-violet-950 mb-3 text-sm">{tt("footer_col_product")}</h4>
-              <ul class="space-y-2 text-sm text-violet-900">
-                <li><a href="/services" class="hover:text-black transition">{tt("nav_services")}</a></li>
-                <li><a href="/pricing" class="hover:text-black transition">{tt("nav_pricing")}</a></li>
-                <li><a href="#faq" class="hover:text-black transition">{tt("nav_faq")}</a></li>
-              </ul>
-            </div>
-            <div>
-              <h4 class="font-semibold text-violet-950 mb-3 text-sm">{tt("footer_col_info")}</h4>
-              <ul class="space-y-2 text-sm text-violet-900">
-                <li><a href="/about" class="hover:text-black transition">{tt("nav_about")}</a></li>
-                <li><a href="/contact" class="hover:text-black transition">{tt("nav_contact")}</a></li>
-                <li><a href="/terms" class="hover:text-black transition">{tt("footer_terms")}</a></li>
-                <li><a href="/privacy" class="hover:text-black transition">{tt("footer_privacy")}</a></li>
-              </ul>
-            </div>
-          </div>
-          <div class="border-t border-violet-400 text-center py-4 sm:py-6 px-6 text-xs text-violet-900">
-            © 2026 Wil App. {tt("footer_rights")}
-          </div>
-        </footer>
-
-        <script>
-          // Anime les cartes (How it works, Pricing, FAQ) en fondu + léger
-          // déplacement vers le haut au moment où elles entrent dans l'écran
-          // en scrollant, plutôt que de tout afficher d'un coup au chargement.
-          (function () {{
-            var revealEls = document.querySelectorAll('.reveal');
-            if (!('IntersectionObserver' in window) || revealEls.length === 0) {{
-              revealEls.forEach(function (el) {{ el.classList.add('is-visible'); }});
-              return;
-            }}
-            var observer = new IntersectionObserver(function (entries) {{
-              entries.forEach(function (entry) {{
-                if (entry.isIntersecting) {{
-                  entry.target.classList.add('is-visible');
-                  observer.unobserve(entry.target);
-                }}
-              }});
-            }}, {{ threshold: 0.15, rootMargin: '0px 0px -40px 0px' }});
-            revealEls.forEach(function (el) {{ observer.observe(el); }});
-          }})();
-
-          // Témoignages : défilement horizontal automatique et continu
-          // (repositionnement invisible à mi-parcours, la liste étant
-          // dupliquée une fois côté serveur), avec deux boutons pour
-          // avancer/reculer manuellement sans attendre — le défilement
-          // auto reprend après une pause si l'utilisateur n'interagit
-          // plus.
-          (function () {{
-            var track = document.getElementById('testimonial-track');
-            if (!track) return;
-            var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            var autoScrollTimer = null;
-            var resumeTimer = null;
-
-            function tick() {{
-              track.scrollLeft += 1;
-              var half = track.scrollWidth / 2;
-              if (track.scrollLeft >= half) {{
-                track.scrollLeft -= half;
-              }}
-            }}
-
-            function startAuto() {{
-              if (reduceMotion || autoScrollTimer) return;
-              autoScrollTimer = setInterval(tick, 30);
-            }}
-
-            function stopAuto() {{
-              clearInterval(autoScrollTimer);
-              autoScrollTimer = null;
-            }}
-
-            function pauseThenResume() {{
-              stopAuto();
-              clearTimeout(resumeTimer);
-              resumeTimer = setTimeout(startAuto, 4000);
-            }}
-
-            window.scrollTestimonials = function (direction) {{
-              pauseThenResume();
-              var firstCard = track.querySelector('.testimonial-card');
-              var cardWidth = firstCard ? firstCard.offsetWidth + 16 : 260;
-              track.scrollBy({{ left: direction * cardWidth * 2, behavior: 'smooth' }});
-            }};
-
-            track.addEventListener('pointerdown', pauseThenResume);
-            track.addEventListener('touchstart', pauseThenResume, {{ passive: true }});
-            track.addEventListener('mouseenter', stopAuto);
-            track.addEventListener('mouseleave', startAuto);
-
-            startAuto();
-          }})();
-        </script>
-      </body>
-    </html>
-    """
+    from app import landing  # (mise en page sombre : voir app/landing.py ; témoignages fictifs de lancement, décision du propriétaire)
+    return landing.render_home(lang, tt, lang_menu, _pricing_cards_html(tt, dark=True), SITE_URL, _VIOLET_BUTTONS_CSS)
 
 
 # Tous les boutons bleus de l'application (web + onboarding) passent au violet quand on

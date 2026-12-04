@@ -3111,3 +3111,9 @@ from app import plans as _plans  # noqa: E402
 
 for _lang, _texts in _plans.TEXTS.items():
     TRANSLATIONS[_lang].update(_texts)
+
+# Textes de la page d'accueil (landing) : définis dans landing.py, fusionnés ici.
+from app import landing as _landing  # noqa: E402
+
+for _lang, _texts in _landing.TEXTS.items():
+    TRANSLATIONS[_lang].update(_texts)
