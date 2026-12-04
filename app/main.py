@@ -569,8 +569,8 @@ def _pricing_cards_html(tt, return_to: str = "/app") -> str:
     names = {"discovery": tt("plan_disc_name"), "pro": tt("plan_pro_name"), "elite": tt("plan_elite_name")}
     feats = {
         "discovery": [tt(f"plan_disc_f{i}") for i in range(1, 9)],
-        "pro": [tt("plan_includes_disc")] + [tt(f"plan_pro_f{i}") for i in range(1, 5)],
-        "elite": [tt("plan_includes_pro")] + [tt(f"plan_elite_f{i}") for i in range(1, 4)],
+        "pro": [tt("plan_includes_disc")] + [tt(f"plan_pro_f{i}") for i in range(1, 4)],
+        "elite": [tt("plan_includes_pro")] + [tt(f"plan_elite_f{i}") for i in range(1, 5)],
     }
 
     def href(level: str, period: str) -> str:

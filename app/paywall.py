@@ -1383,8 +1383,8 @@ function wilLoadUnlocked(id) {
 def plan_ui_labels(tt) -> dict:
     """Textes des forfaits pour le sélecteur (noms, avantages, bascule mensuel / annuel)."""
     disc = [tt(f"plan_disc_f{i}") for i in range(1, 9)]
-    pro = [tt(f"plan_pro_f{i}") for i in range(1, 5)]
-    elite = [tt(f"plan_elite_f{i}") for i in range(1, 4)]
+    pro = [tt(f"plan_pro_f{i}") for i in range(1, 4)]
+    elite = [tt(f"plan_elite_f{i}") for i in range(1, 5)]
     pct = plans.yearly_discount_pct()
     return {
         "levels": {
