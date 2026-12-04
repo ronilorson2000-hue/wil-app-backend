@@ -169,7 +169,7 @@ create table if not exists mobile_payments (
     ref text not null unique,
     uid text not null,
     email text not null,
-    plan text not null check (plan in ('monthly', 'yearly')),
+    plan text not null,  -- « niveau:période », ex. pro:monthly (ancien format : monthly / yearly)
     amount numeric not null,
     currency text not null,
     status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
@@ -230,3 +230,10 @@ begin
   return total;
 end;
 $$;
+
+
+-- ---------------------------------------------------------------------------
+-- Correctif mobile money : la colonne plan contient désormais « niveau:période » (ex. pro:monthly).
+-- À lancer une fois dans le SQL Editor si la table existe déjà (sans effet sinon).
+-- ---------------------------------------------------------------------------
+alter table mobile_payments drop constraint if exists mobile_payments_plan_check;
