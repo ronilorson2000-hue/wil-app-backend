@@ -626,8 +626,6 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
         <ul class="text-[13px] leading-snug {c_text} mb-5 flex-1">{items}</ul>
         <a class="wil-cta block text-center px-3 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 transition" data-hm="{href(key, 'monthly')}" data-hy="{href(key, 'yearly')}" href="{href(key, 'monthly')}">{_esc_html(cta)}</a>
       </div>"""
-    cost_note = tt("plan_credit_note").format(**plans.cost_note_values())
-    geo_note = f'<p class="text-center text-xs {c_note} mt-4">{_esc_html(tt("pw_geo_note"))}</p>' if prices["tier"] > 1 else ""
     labels = json.dumps({"month": tt("plan_per_month"), "year": tt("plan_per_year"), "equiv": tt("plan_equiv")}, ensure_ascii=False).replace("</", "<\\/")
     return f"""
       <div id="wil-pricing" class="max-w-6xl mx-auto">
@@ -637,9 +635,7 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">{cards}
         </div>
-        <p class="text-center text-xs {c_note} mt-6">{_esc_html(cost_note)}</p>
-        {geo_note}
-        <p class="text-center text-xs {c_note} mt-2">{_esc_html(tt("pw_cancel_anytime"))}</p>
+        <p class="text-center text-xs {c_note} mt-6">{_esc_html(tt("pw_cancel_anytime"))}</p>
       </div>
       <script>
       (function () {{

@@ -1318,8 +1318,7 @@ function wilPwActions(returnPath) {
   const toggle = '<div class="wilpw-tog"><button type="button" class="on" data-p="monthly" onclick="wilPwSet(this,\'monthly\')">' + esc(T.toggleMonthly) + '</button>' +
     '<button type="button" data-p="yearly" onclick="wilPwSet(this,\'yearly\')">' + esc(T.toggleYearly) + ' ' + esc(T.yearlyBadge) + '</button></div>';
   return '<div class="wilpw-wrap">' + toggle + '<div class="wilpw-plans">' + cards + '</div></div>' +
-    '<p class="wilpw-note">' + esc(T.creditNote) + '</p>' +
-    (P.mobile ? '<p class="wilpw-note">📱 ' + esc(WIL_PW.mobileLabel) + '</p>' : '') + (P.tier > 1 ? '<p class="wilpw-note">' + esc(WIL_PW.geoNote) + '</p>' : '') +
+    (P.mobile ? '<p class="wilpw-note">📱 ' + esc(WIL_PW.mobileLabel) + '</p>' : '') +
     '<p class="wilpw-note">' + esc(WIL_PW.cancel) + '</p>' +
     (P.mobileLogin ? '<a class="wilpw-link" href="' + esc('/login/code?to=' + encodeURIComponent(returnPath)) + '">✉️ ' + esc(WIL_PW.mobileLoginLabel) + '</a>' : '') + have;
 }
