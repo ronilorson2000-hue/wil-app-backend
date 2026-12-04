@@ -404,9 +404,9 @@ def _free_counts(request: Request) -> dict:
 
 def check_free_analysis(request: Request, kind: str, subscribed: bool) -> None:
     """
-    Chaque visiteur a droit à UNE seule analyse gratuite au total (vidéo OU compte) ; la suivante est refusée tout de suite, avant
-    l'envoi de la vidéo, avec l'offre d'abonnement. Filet de sécurité en plus (le cookie peut être effacé) :
-    FREE_ANALYSES_PER_DAY (5 par défaut) analyses gratuites par jour et par adresse IP.
+    Chaque visiteur a droit à UNE seule analyse gratuite au total (vidéo OU compte), rapport complet. Les suivantes se
+    font, mais leur rapport reste verrouillé (voir build_teaser). Plafond de coût : FREE_ANALYSES_PER_DAY (5 par défaut)
+    analyses non abonnées par jour et par adresse IP, au-delà : abonnement requis avant tout envoi.
     """
     device = app_device(request)
     if device:
@@ -420,8 +420,8 @@ def check_free_analysis(request: Request, kind: str, subscribed: bool) -> None:
         return
     if subscribed:
         return
-    if free_quota_left(request, kind) <= 0:
-        raise HTTPException(status_code=402, detail="Votre analyse gratuite est utilisée. Abonnez-vous pour continuer.")
+    # Analyse gratuite déjà utilisée : on lance QUAND MÊME l'analyse, le visiteur découvre à la fin que le rapport est
+    # verrouillé (cadenas) et qu'il faut payer. Le plafond par adresse IP ci-dessous limite le coût d'IA de ces essais.
     try:
         ratelimit.check(request, f"free-{kind}", _free_per_day(), window=86400)
     except HTTPException:
@@ -529,23 +529,17 @@ _TEASER_SECTIONS = {
 
 def build_teaser(kind: str, payload: dict, analysis_id: str) -> dict:
     """
-    Ce que voit un non-abonné : les POINTS FORTS en clair (gratuits), et uniquement les TITRES des autres sections
-    (jamais leur contenu). Tout le reste se débloque après paiement.
+    Ce que voit un non-abonné : uniquement les TITRES des sections (jamais leur contenu), tout est verrouillé.
+    (L'analyse gratuite du visiteur, elle, est envoyée en entier : voir free_report_granted.)
     """
     source = payload.get("ai_report", {}) if kind == "account" else payload
     sections = []
     free: dict = {}
     for key in _TEASER_SECTIONS[kind]:
-        if key == "strengths":
-            items = [str(x) for x in (source.get("strengths") or []) if isinstance(x, str) and x.strip()]
-            if items:
-                free["strengths"] = items[:3]
-            continue
         if key == "stats":
             present = bool(payload.get("stats"))
         else:
-            value = source.get(key)
-            present = bool(value)
+            present = bool(source.get(key))
         if present:
             sections.append(key)
     return {"locked": True, "kind": kind, "unlock_id": analysis_id, "sections": sections, "free": free}

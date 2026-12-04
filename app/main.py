@@ -3058,14 +3058,6 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
             if (!file) return;
             selectedFile = file;
             document.getElementById('upload-file-hint').textContent = file.name;
-            // Analyse gratuite déjà utilisée : le paywall s'affiche tout de suite, avant tout envoi de la vidéo.
-            fetch('/api/me').then(function (r) {{ return r.json(); }}).then(function (me) {{
-              if (me && me.paywall && !me.subscribed && me.free && me.free.video <= 0) {{
-                resetFlow();
-                document.getElementById('upload-error').innerHTML = wilNoticeHtml(WIL_PW.featTitle, WIL_PW.trial, '/tools/analyze-video');
-              }}
-            }}).catch(function () {{}});
-
             const videoEl = document.createElement('video');
             videoEl.src = URL.createObjectURL(file);
             videoEl.muted = true;
