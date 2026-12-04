@@ -694,13 +694,12 @@ _VIOLET_BUTTONS_CSS = """
   .btn-pill:hover, .btn-pill:active { background: #7C3AED !important; border-color: #7C3AED !important; }
 """
 
-# En-tête partagé par les pages secondaires (Services/About/Contact) : accessibles
-# uniquement via un clic depuis le menu de la page d'accueil, plus dans le flux de
-# scroll de la landing page elle-même (contenu identique à l'ancien affichage inline).
+# Coque sombre partagée par les pages secondaires (Services/Tarifs/À propos/Contact) :
+# même style que la page d'accueil (fond #07060F, barre flottante en verre, pied de page sombre).
 _SECONDARY_PAGE_HEAD = """
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
-        <link rel="icon" type="image/png" sizes="192x192" href="/static/favicon-192.png?v=2">
-        <link rel="apple-touch-icon" href="/static/favicon-192.png?v=2">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/favicon-192.png?v=2">
+  <link rel="apple-touch-icon" href="/static/favicon-192.png?v=2">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -709,63 +708,94 @@ _SECONDARY_PAGE_HEAD = """
   <script>
     tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } } };
   </script>
-  <style>body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }</style>
+  <style>
+    html { overflow-x: hidden; }
+    body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    .lp-pill { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .lp-nav summary { white-space: nowrap; }
+    .lp-nav summary:hover { color: #fff !important; }
+  </style>
   <style>""" + _VIOLET_BUTTONS_CSS + """</style>
 """
 
+_DARK_BODY_STYLE = "background: radial-gradient(ellipse 80% 40% at 50% 0%, rgba(37,99,235,.28) 0%, rgba(76,29,149,.18) 45%, #07060F 80%) no-repeat, #07060F;"
+
+
 def _secondary_page_nav_html(lang: str, current_path: str) -> str:
-    """Nav partagée par Services/About/Contact : logo, retour, langue."""
+    """Barre flottante en verre (comme la page d'accueil) : logo, retour, langue, essai."""
     return f"""
-  <nav class="flex items-center justify-between max-w-6xl mx-auto px-4 sm:px-6 py-5">
-    <a href="/" class="flex items-center gap-2 shrink-0">
-      <img src="/static/logo-mark.png" alt="" width="36" height="36" class="w-9 h-9 rounded-full">
-      <span class="font-bold text-lg text-slate-900 whitespace-nowrap">Wil App</span>
-    </a>
-    <div class="flex items-center gap-3 sm:gap-6 text-xs sm:text-sm font-medium text-slate-600">
-      <a href="/" class="hover:text-slate-900">{t(lang, "back_home")}</a>
-      {_language_menu_html(lang, current_path)}
-    </div>
-  </nav>
+  <div class="fixed top-3 sm:top-4 inset-x-3 sm:inset-x-6 z-40">
+    <nav class="lp-pill lp-nav max-w-5xl mx-auto rounded-full flex items-center justify-between pl-4 pr-2 py-2">
+      <a href="/" class="flex items-center gap-2 shrink-0">
+        <img src="/static/logo-mark.png" alt="" width="32" height="32" class="w-8 h-8 rounded-full">
+        <span class="font-bold text-lg text-white whitespace-nowrap">Wil App</span>
+      </a>
+      <div class="flex items-center gap-3 sm:gap-6 text-xs sm:text-sm font-medium text-slate-200">
+        <a href="/" class="hidden sm:inline hover:text-white whitespace-nowrap">{t(lang, "back_home")}</a>
+        {_language_menu_html(lang, current_path)}
+        <a href="/app" class="px-4 py-2 rounded-full bg-blue-600 text-white text-xs sm:text-sm font-bold hover:bg-violet-600 transition whitespace-nowrap">{t(lang, "lp_cta_try")}</a>
+      </div>
+    </nav>
+  </div>
 """
+
+
+def _secondary_page_footer_html(lang: str) -> str:
+    return f"""
+  <footer class="border-t border-white/10 mt-10" style="background:#05040B;">
+    <div class="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-400">
+      <a href="/" class="flex items-center gap-2 text-white font-bold">
+        <img src="/static/logo-mark.png" alt="" width="28" height="28" class="w-7 h-7 rounded-full">Wil App
+      </a>
+      <div class="flex flex-wrap justify-center gap-x-6 gap-y-2">
+        <a href="/services" class="hover:text-white transition">{t(lang, "nav_services")}</a>
+        <a href="/pricing" class="hover:text-white transition">{t(lang, "nav_pricing")}</a>
+        <a href="/about" class="hover:text-white transition">{t(lang, "nav_about")}</a>
+        <a href="/contact" class="hover:text-white transition">{t(lang, "nav_contact")}</a>
+        <a href="/terms" class="hover:text-white transition">{t(lang, "footer_terms")}</a>
+        <a href="/privacy" class="hover:text-white transition">{t(lang, "footer_privacy")}</a>
+      </div>
+    </div>
+    <div class="border-t border-white/10 text-center py-4 px-6 text-xs text-slate-500">© 2026 Wil App. {t(lang, "footer_rights")}</div>
+  </footer>
+"""
+
+
+def _secondary_page(lang: str, title: str, path: str, content: str) -> str:
+    """Page secondaire complète en thème sombre."""
+    return f"""
+    <html lang="{lang}">
+      <head><title>{title} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
+      <body class="text-white antialiased min-h-screen flex flex-col" style="{_DARK_BODY_STYLE}">
+        {_secondary_page_nav_html(lang, path)}
+        <main class="flex-1 pt-24 sm:pt-28">
+          {content}
+        </main>
+        {_secondary_page_footer_html(lang)}
+      </body>
+    </html>
+    """
 
 
 @app.get("/services", response_class=HTMLResponse)
 def services_page(request: Request):
-    """
-    Page "Our Services" — accessible uniquement via le lien du menu de la
-    page d'accueil (plus affichée en ligne dans le scroll de la landing
-    page elle-même, à la demande explicite de l'utilisateur).
-    """
+    """Page « Nos services » (lien du menu / pied de page de la page d'accueil)."""
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
-    return f"""
-    <html lang="{lang}">
-      <head><title>{tt("services_title")} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
-      <body class="bg-white text-slate-900 antialiased">
-        {_secondary_page_nav_html(lang, "/services")}
-        <div class="max-w-5xl mx-auto px-6 py-16">
-          <h1 class="text-3xl font-bold text-center mb-14">{tt("services_title")}</h1>
-          <div class="grid sm:grid-cols-3 gap-6">
-            <div class="bg-slate-50 border border-slate-100 rounded-2xl p-7">
-              <div class="text-2xl mb-3">📊</div>
-              <h3 class="font-bold text-base mb-2">{tt("services_1_title")}</h3>
-              <p class="text-slate-500 text-sm leading-relaxed">{tt("services_1_desc")}</p>
-            </div>
-            <div class="bg-slate-50 border border-slate-100 rounded-2xl p-7">
-              <div class="text-2xl mb-3">🎬</div>
-              <h3 class="font-bold text-base mb-2">{tt("services_2_title")}</h3>
-              <p class="text-slate-500 text-sm leading-relaxed">{tt("services_2_desc")}</p>
-            </div>
-            <div class="bg-slate-50 border border-slate-100 rounded-2xl p-7">
-              <div class="text-2xl mb-3">📝</div>
-              <h3 class="font-bold text-base mb-2">{tt("services_3_title")}</h3>
-              <p class="text-slate-500 text-sm leading-relaxed">{tt("services_3_desc")}</p>
-            </div>
-          </div>
-        </div>
-      </body>
-    </html>
-    """
+    cards = "".join(
+        f"""<div class="lp-pill rounded-2xl p-7">
+              <div class="text-2xl mb-3">{icon}</div>
+              <h3 class="font-bold text-base mb-2">{tt(f"services_{n}_title")}</h3>
+              <p class="text-slate-300 text-sm leading-relaxed">{tt(f"services_{n}_desc")}</p>
+            </div>"""
+        for n, icon in ((1, "📊"), (2, "🎬"), (3, "📝"))
+    )
+    content = f"""
+        <div class="max-w-5xl mx-auto px-6 py-12 sm:py-16">
+          <h1 class="text-3xl sm:text-4xl font-extrabold text-center mb-12">{tt("services_title")}</h1>
+          <div class="grid sm:grid-cols-3 gap-6">{cards}</div>
+        </div>"""
+    return _secondary_page(lang, tt("services_title"), "/services", content)
 
 
 @app.get("/pricing", response_class=HTMLResponse)
@@ -773,66 +803,40 @@ def pricing_page(request: Request):
     """Page « Tarifs » (lien du menu) : mêmes forfaits que la section Tarifs de la page d'accueil."""
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
-    return f"""
-    <html lang="{lang}">
-      <head><title>{tt("plan_section_title")} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
-      <body class="bg-white text-slate-900 antialiased">
-        {_secondary_page_nav_html(lang, "/pricing")}
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-          <h1 class="text-3xl font-bold text-center mb-2">{tt("plan_section_title")}</h1>
-          <p class="text-sm text-slate-500 text-center mb-10">{tt("plan_section_sub")}</p>
-          {_pricing_cards_html(tt)}
-        </div>
-      </body>
-    </html>
-    """
+    content = f"""
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+          <h1 class="text-3xl sm:text-4xl font-extrabold text-center mb-2">{tt("plan_section_title")}</h1>
+          <p class="text-sm text-slate-300 text-center mb-10">{tt("plan_section_sub")}</p>
+          {_pricing_cards_html(tt, dark=True)}
+        </div>"""
+    return _secondary_page(lang, tt("plan_section_title"), "/pricing", content)
 
 
 @app.get("/about", response_class=HTMLResponse)
 def about_page(request: Request):
-    """
-    Page "About Wil App" — accessible uniquement via le lien du menu de
-    la page d'accueil (plus affichée en ligne dans le scroll de la
-    landing page elle-même, à la demande explicite de l'utilisateur).
-    """
+    """Page « À propos » (lien du menu / pied de page de la page d'accueil)."""
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
-    return f"""
-    <html lang="{lang}">
-      <head><title>{tt("about_title")} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
-      <body class="bg-white text-slate-900 antialiased">
-        {_secondary_page_nav_html(lang, "/about")}
-        <div class="max-w-2xl mx-auto px-6 py-16 text-center">
-          <h1 class="text-3xl font-bold mb-6">{tt("about_title")}</h1>
-          <p class="text-slate-500 leading-relaxed">{tt("about_body")}</p>
-        </div>
-      </body>
-    </html>
-    """
+    content = f"""
+        <div class="max-w-2xl mx-auto px-6 py-12 sm:py-16 text-center">
+          <h1 class="text-3xl sm:text-4xl font-extrabold mb-6">{tt("about_title")}</h1>
+          <p class="text-slate-300 leading-relaxed">{tt("about_body")}</p>
+        </div>"""
+    return _secondary_page(lang, tt("about_title"), "/about", content)
 
 
 @app.get("/contact", response_class=HTMLResponse)
 def contact_page(request: Request):
-    """
-    Page "Contact" — accessible uniquement via le lien du menu de la
-    page d'accueil (plus affichée en ligne dans le scroll de la landing
-    page elle-même, à la demande explicite de l'utilisateur).
-    """
+    """Page « Contact » (lien du menu / pied de page de la page d'accueil)."""
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
-    return f"""
-    <html lang="{lang}">
-      <head><title>{tt("contact_title")} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
-      <body class="bg-white text-slate-900 antialiased">
-        {_secondary_page_nav_html(lang, "/contact")}
-        <div class="max-w-2xl mx-auto px-6 py-16 text-center">
-          <h1 class="text-3xl font-bold mb-6">{tt("contact_title")}</h1>
-          <p class="text-slate-500">{tt("contact_body")}
-             <a href="mailto:contact.wilapp@proton.me" class="text-blue-600 font-medium hover:text-blue-700">contact.wilapp@proton.me</a></p>
-        </div>
-      </body>
-    </html>
-    """
+    content = f"""
+        <div class="max-w-2xl mx-auto px-6 py-12 sm:py-16 text-center">
+          <h1 class="text-3xl sm:text-4xl font-extrabold mb-6">{tt("contact_title")}</h1>
+          <p class="text-slate-300">{tt("contact_body")}
+             <a href="mailto:contact.wilapp@proton.me" class="text-sky-300 font-medium hover:text-white">contact.wilapp@proton.me</a></p>
+        </div>"""
+    return _secondary_page(lang, tt("contact_title"), "/contact", content)
 
 
 @app.get("/tiktokduU5VyZDYUA3xEXGVEkwALeLjZu2rBIn.txt", response_class=PlainTextResponse)

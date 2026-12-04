@@ -15,12 +15,26 @@ WHATSAPP_LABEL = "WhatsApp"
 FALLBACK_LANG = "en"
 
 LEGAL_STYLE = """
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap'); 
-  body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; max-width: 720px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #222; }
-  h1 { font-size: 28px; }
-  h2 { font-size: 20px; margin-top: 32px; }
-  footer { margin-top: 60px; color: #777; font-size: 14px; }
-  a { color: #0645AD; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+  html { background: #07060F; }
+  body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; margin: 0; padding: 0 20px 40px; line-height: 1.7; color: #CBD5E1;
+         background: radial-gradient(ellipse 80% 40% at 50% 0%, rgba(37,99,235,.28) 0%, rgba(76,29,149,.18) 45%, #07060F 80%) no-repeat, #07060F; min-height: 100vh; }
+  .wrap { max-width: 760px; margin: 0 auto; padding-top: 28px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 999px;
+         background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); margin-bottom: 36px; font-size: 14px; }
+  .top .brand { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 700; font-size: 17px; text-decoration: none; }
+  .top .brand img { width: 30px; height: 30px; border-radius: 50%; }
+  .top .back { color: #E2E8F0; font-weight: 500; text-decoration: none; padding: 8px 14px; }
+  .top .back:hover { color: #fff; }
+  h1 { font-size: 30px; font-weight: 800; color: #fff; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 20px; font-weight: 700; color: #fff; margin-top: 34px; }
+  p, li { font-size: 15px; }
+  em { color: #94A3B8; }
+  strong { color: #fff; }
+  ul { padding-left: 22px; }
+  footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.1); color: #64748B; font-size: 13px; text-align: center; }
+  a { color: #7DD3FC; }
+  a:hover { color: #fff; }
 """
 
 _cache: dict[tuple[str, str], dict] = {}
@@ -55,8 +69,8 @@ def render_legal(kind: str, lang: str, from_app: bool = False) -> str:
     doc = _load(lang, "TERMS" if kind == "terms" else "PRIVACY")
     other_path = "/privacy" if kind == "terms" else "/terms"
     suffix = "?from=app" if from_app else ""
-    back = (f'<a href="/app#profile">{doc["back_settings"]}</a>' if from_app
-            else f'<a href="/">{doc["back_home"]}</a>')
+    back = (f'<a class="back" href="/app#profile">{doc["back_settings"]}</a>' if from_app
+            else f'<a class="back" href="/">{doc["back_home"]}</a>')
 
     parts = [
         "<!doctype html>",
@@ -69,7 +83,8 @@ def render_legal(kind: str, lang: str, from_app: bool = False) -> str:
         f"  <style>{LEGAL_STYLE}</style>",
         "</head>",
         "<body>",
-        f"<p>{back}</p>",
+        '<div class="wrap">',
+        f'<div class="top"><a class="brand" href="/"><img src="/static/logo-mark.png" alt="" width="30" height="30">Wil App</a>{back}</div>',
         f'<h1>{_html.escape(doc["title"])}</h1>',
         f'<p><em>{_html.escape(doc["updated"])}</em></p>',
     ]
@@ -85,6 +100,7 @@ def render_legal(kind: str, lang: str, from_app: bool = False) -> str:
                 parts.append(f"<p>{_fill(content)}</p>")
     parts.append(f'<p><a href="{other_path}{suffix}">{doc["see_also"]}</a></p>')
     parts.append(f'<footer>{_html.escape(doc["footer"])}</footer>')
+    parts.append("</div>")
     parts.append("</body>")
     parts.append("</html>")
     return "\n".join(parts)
