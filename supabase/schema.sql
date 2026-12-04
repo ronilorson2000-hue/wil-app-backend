@@ -192,3 +192,41 @@ create table if not exists login_codes (
     created_at timestamptz not null default now()
 );
 alter table login_codes enable row level security;
+
+
+-- ---------------------------------------------------------------------------
+-- Forfaits à crédits (Découverte / Pro / Élite)
+-- member_plans : forfait acheté en dernier par chaque abonné (Whop ou mobile money).
+-- credit_usage : crédits dépensés pendant un mois (« AAAA-MM »), remis à zéro chaque 1er du mois.
+-- add_credit_usage : ajoute des crédits dépensés de façon atomique.
+-- ---------------------------------------------------------------------------
+create table if not exists member_plans (
+  uid text primary key,
+  level text not null,
+  period text not null default 'monthly',
+  updated_at timestamptz not null default now()
+);
+alter table member_plans enable row level security;
+
+create table if not exists credit_usage (
+  uid text not null,
+  period text not null,
+  used integer not null default 0,
+  primary key (uid, period)
+);
+alter table credit_usage enable row level security;
+
+create or replace function add_credit_usage(p_uid text, p_period text, p_cost integer)
+returns integer
+language plpgsql
+security definer
+as $$
+declare
+  total integer;
+begin
+  insert into credit_usage (uid, period, used) values (p_uid, p_period, p_cost)
+  on conflict (uid, period) do update set used = credit_usage.used + p_cost
+  returning used into total;
+  return total;
+end;
+$$;

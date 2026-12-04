@@ -36,7 +36,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import errors, geo_pricing, ratelimit, stats
+from app import credits, errors, geo_pricing, plans, ratelimit, stats
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
@@ -53,7 +53,7 @@ FREE_TTL_SECONDS = 365 * 24 * 3600
 ENTITLEMENT_CACHE_SECONDS = 120
 ACTIVE_STATUSES = ("active", "trialing", "canceling")
 FREE_LIMITS = {"video": 1, "account": 1}  # types d'analyse suivis dans le cookie d'essai (le plafond est FREE_TOTAL ci-dessous)
-FREE_TOTAL = 1  # UNE seule analyse gratuite au total, vidéo OU compte TikTok (réglable : FREE_ANALYSES_TOTAL)
+FREE_TOTAL = plans.FREE_MONTHLY_DEFAULT  # analyses gratuites PAR MOIS, vidéo OU compte TikTok (réglable : FREE_ANALYSES_TOTAL)
 
 
 APP_TOKEN_HEADER = "x-wil-app-token"
@@ -107,7 +107,7 @@ def geo_checkout_ready() -> bool:
     paiement). Il faut pour cela la clé d'API, l'entreprise ET le produit Whop ; sinon on reste sur les liens fixes
     (WHOP_CHECKOUT_URL...), dont le prix est celui du plan créé à la main dans Whop.
     """
-    return bool(geo_pricing.enabled() and _env("WHOP_API_KEY") and _env("WHOP_COMPANY_ID") and _env("WHOP_PRODUCT_ID"))
+    return bool(_env("WHOP_API_KEY") and _env("WHOP_COMPANY_ID") and _env("WHOP_PRODUCT_ID"))
 
 
 def _mobile_login_offered() -> bool:
@@ -122,22 +122,19 @@ def _mobile_money_offered() -> bool:
 
 def plan_prices() -> dict:
     """
-    Prix affichés (réglables sans toucher au code : voir app/geo_pricing.py). Selon le pays du visiteur quand le
-    paiement au prix du pays est actif ; sinon le tarif plein, qui doit alors correspondre aux plans créés dans Whop.
+    Forfaits et prix affichés (réglables sans toucher au code : voir app/plans.py), au palier du pays du visiteur.
+    La facturation se fait toujours en euros.
     """
     geo = geo_checkout_ready()
-    tier = geo_pricing.tier_for(geo_pricing.current_country()) if geo else 1
-    monthly, yearly = geo_pricing.prices_for(tier)
-    currency = "€"  # la facturation se fait toujours en euros : on n'affiche donc jamais une autre devise
-    save_pct = max(0, round(100 * (1 - yearly / (monthly * 12)))) if monthly > 0 else 0
+    tier = geo_pricing.tier_for(geo_pricing.current_country())
+    mobile = _mobile_money_offered()
     return {
-        "monthly": f"{monthly:g} {currency}",
-        "yearly": f"{yearly:g} {currency}",
-        "savePct": save_pct,
-        "hasYearly": geo or bool(_env("WHOP_CHECKOUT_URL_YEARLY")),
+        "levels": plans.catalog(tier),
+        "savePct": plans.yearly_discount_pct(),
         "tier": tier,  # 1 = tarif plein ; 2 à 4 = prix adapté au pays (un message l'indique au visiteur)
-        "mobile": _mobile_money_offered(),  # pays en franc CFA et SasPay branché : lien « mobile money »
-        "mobileLogin": _mobile_money_offered() and _mobile_login_offered(),  # connexion par code reçu par e-mail
+        "sellable": geo or mobile,
+        "mobile": mobile,  # pays en franc CFA et SasPay branché : « mobile money » d'abord, carte en dessous
+        "mobileLogin": mobile and _mobile_login_offered(),  # connexion par code reçu par e-mail
     }
 
 
@@ -377,16 +374,58 @@ async def register_app_device(request: Request):
 
 
 async def get_entitlement(request: Request, force: bool = False) -> dict:
+    """
+    État du visiteur : abonné ou non, forfait (`level`), et `unlimited` quand aucun crédit n'est décompté
+    (application mobile gratuite, ou paywall pas encore activé).
+    """
     auth = read_auth(request)
     if paywall_enabled() and app_device(request):
-        return {"paywall": False, "subscribed": True, "logged_in": False, "email": None, "manage_url": None, "app": True}
+        return {"paywall": False, "subscribed": True, "logged_in": False, "email": None, "manage_url": None, "app": True,
+                "level": "elite", "unlimited": True}
     if not paywall_enabled():
         # Tout est ouvert, mais on indique quand même si le visiteur est connecté via Whop (utile pour tester la connexion).
-        return {"paywall": False, "subscribed": True, "logged_in": bool(auth), "email": auth.get("email") if auth else None, "manage_url": None}
+        return {"paywall": False, "subscribed": True, "logged_in": bool(auth), "email": auth.get("email") if auth else None,
+                "manage_url": None, "level": "elite", "unlimited": True}
     if not auth:
-        return {"paywall": True, "subscribed": False, "logged_in": False, "email": None, "manage_url": None}
+        return {"paywall": True, "subscribed": False, "logged_in": False, "email": None, "manage_url": None, "level": None, "unlimited": False}
     active, manage_url = await membership_status(auth["uid"], force)
-    return {"paywall": True, "subscribed": active, "logged_in": True, "email": auth.get("email"), "manage_url": manage_url}
+    level = await credits.level_for(auth["uid"]) if active else None
+    return {"paywall": True, "subscribed": active, "logged_in": True, "email": auth.get("email"), "manage_url": manage_url,
+            "level": level, "unlimited": False}
+
+
+async def require_credits(request: Request, service: str, ent: dict | None = None) -> dict:
+    """
+    Service qui coûte des crédits (ex. écrire un script) : réservé aux abonnés qui en ont assez ce mois-ci.
+    Renvoie l'état du visiteur ; le débit se fait APRÈS le succès, avec charge_credits().
+    """
+    ent = ent or await get_entitlement(request)
+    if ent.get("unlimited"):
+        return ent
+    if not ent["subscribed"]:
+        raise HTTPException(status_code=402, detail="Abonnement requis pour cette fonctionnalité.")
+    auth = read_auth(request)
+    snap = await credits.snapshot(auth["uid"], ent["level"])
+    if snap["left"] < plans.cost_of(service):
+        raise HTTPException(status_code=402, detail="Crédits insuffisants pour ce service.")
+    return ent
+
+
+async def charge_credits(request: Request, ent: dict, service: str) -> None:
+    """Débite le service réussi (sans effet pour les non-abonnés et les accès illimités)."""
+    if ent.get("unlimited") or not ent.get("subscribed"):
+        return
+    auth = read_auth(request)
+    if auth:
+        await credits.spend(auth["uid"], service)
+
+
+async def gate_analysis(request: Request, kind: str, ent: dict) -> None:
+    """Début d'une analyse (vidéo ou compte) : un abonné doit avoir assez de crédits, les autres utilisent leur quota gratuit."""
+    if ent["subscribed"]:
+        await require_credits(request, kind, ent)
+    else:
+        check_free_analysis(request, kind, False)
 
 
 async def require_subscription(request: Request) -> dict:
@@ -398,14 +437,17 @@ async def require_subscription(request: Request) -> dict:
 
 # ----------------------------------------------------------------- essais gratuits
 def _free_counts(request: Request) -> dict:
+    """Analyses gratuites déjà utilisées CE MOIS-CI (le compteur repart de zéro chaque mois)."""
     data = _unsign(request.cookies.get(FREE_COOKIE)) or {}
+    if data.get("m") != credits.period_key():
+        return {k: 0 for k in FREE_LIMITS}
     return {k: int(data.get(k, 0)) for k in FREE_LIMITS}
 
 
 def check_free_analysis(request: Request, kind: str, subscribed: bool) -> None:
     """
-    Chaque visiteur a droit à UNE seule analyse gratuite au total (vidéo OU compte), rapport complet. Les suivantes se
-    font, mais leur rapport reste verrouillé (voir build_teaser). Plafond de coût : FREE_ANALYSES_PER_DAY (5 par défaut)
+    Chaque visiteur a droit à FREE_ANALYSES_TOTAL analyses gratuites PAR MOIS (2 par défaut, vidéo OU compte), rapports
+    complets. Les suivantes se font, mais leur rapport reste verrouillé (voir build_teaser). Plafond de coût : FREE_ANALYSES_PER_DAY (5 par défaut)
     analyses non abonnées par jour et par adresse IP, au-delà : abonnement requis avant tout envoi.
     """
     device = app_device(request)
@@ -429,10 +471,7 @@ def check_free_analysis(request: Request, kind: str, subscribed: bool) -> None:
 
 
 def _free_total() -> int:
-    try:
-        return max(0, int(os.getenv("FREE_ANALYSES_TOTAL", str(FREE_TOTAL))))
-    except ValueError:
-        return FREE_TOTAL
+    return plans.free_monthly()
 
 
 def free_quota_left(request: Request, kind: str) -> int:
@@ -445,7 +484,7 @@ def free_quota_left(request: Request, kind: str) -> int:
 def _free_report_ids(request: Request) -> list[str]:
     data = _unsign(request.cookies.get(FREE_COOKIE)) or {}
     ids = data.get("ids")
-    return [str(x) for x in ids if isinstance(x, str)][-3:] if isinstance(ids, list) else []
+    return [str(x) for x in ids if isinstance(x, str)][-6:] if isinstance(ids, list) else []
 
 
 def free_report_granted(request: Request, kind: str, report_id: str | None) -> bool:
@@ -466,7 +505,7 @@ def mark_free_used(response, request: Request, kind: str, report_id: str | None 
     counts[kind] = counts.get(kind, 0) + 1
     if report_id:
         ids.append(report_id)
-    _set_cookie(response, FREE_COOKIE, {**counts, "ids": ids[-3:]}, FREE_TTL_SECONDS)
+    _set_cookie(response, FREE_COOKIE, {**counts, "m": credits.period_key(), "ids": ids[-6:]}, FREE_TTL_SECONDS)
 
 
 # ----------------------------------------------------------------- rapports verrouillés
@@ -565,7 +604,10 @@ async def get_analysis(analysis_id: str, request: Request):
 @router.get("/api/me", response_class=JSONResponse)
 async def me(request: Request):
     ent = await get_entitlement(request)
+    auth = read_auth(request)
     ent["free"] = {kind: free_quota_left(request, kind) for kind in FREE_LIMITS}
+    if ent["subscribed"] and not ent.get("unlimited") and auth:
+        ent["credits"] = await credits.snapshot(auth["uid"], ent["level"])
     # /api/me?check=1 (connecté uniquement) : teste en direct l'appel à Whop qui vérifie l'abonnement,
     # pour repérer une clé API sans les bonnes permissions AVANT d'activer le paywall.
     auth = read_auth(request)
@@ -707,8 +749,7 @@ def pricing_info(request: Request):
     country = geo_pricing.country_of(request.headers)
     prices = plan_prices()
     return JSONResponse(
-        content={"country": country or None, "tier": prices["tier"], "monthly": prices["monthly"], "yearly": prices["yearly"],
-                 "geo_checkout": geo_checkout_ready()},
+        content={"country": country or None, "tier": prices["tier"], "plans": prices["levels"], "geo_checkout": geo_checkout_ready()},
         headers={"Cache-Control": "no-store", "Vary": "CF-IPCountry"},
     )
 
@@ -724,9 +765,12 @@ def _whop_headers() -> dict:
     return {"Authorization": f"Bearer {_env('WHOP_API_KEY')}"}
 
 
-def inline_plan_body(plan: str, tier: int) -> dict:
-    """Plan Whop « en ligne » au prix du palier : mensuel (30 jours) ou annuel (365 jours), en euros, caché de la boutique."""
-    price = geo_pricing.amount(tier, plan)
+_LEVEL_TITLES = {"discovery": "Découverte", "pro": "Pro", "elite": "Élite"}
+
+
+def inline_plan_body(level: str, plan: str, tier: int) -> dict:
+    """Plan Whop « en ligne » au prix du forfait et du palier : mensuel (30 jours) ou annuel (365 jours), en euros, caché de la boutique."""
+    price = plans.amount(level, tier, plan)
     label = "annuel" if plan == "yearly" else "mensuel"
     # Format actuel de l'API Whop : « variant » en ligne (anciennement « plan »). Whop réutilise la variante existante
     # de même prix au lieu d'en créer une nouvelle à chaque visiteur.
@@ -739,7 +783,7 @@ def inline_plan_body(plan: str, tier: int) -> dict:
         "initial_price": 0,
         "renewal_price": price,
         "billing_period": 365 if plan == "yearly" else 30,
-        "title": f"Wil App Pro {label} (palier {tier})",
+        "title": f"Wil App {_LEVEL_TITLES.get(level, level)} {label} (palier {tier})",
         "visibility": "hidden",
     }
 
@@ -898,7 +942,7 @@ async def find_buyer(config_id: str) -> tuple[str, str]:
 
 
 @router.get("/subscribe")
-async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", diag: str = ""):
+async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", level: str = "pro", diag: str = ""):
     """
     Envoie DIRECTEMENT vers la page de paiement Whop du plan choisi (e-mail + carte sur un seul écran), sans
     connexion avant. Le lien de paiement est créé pour CE visiteur : après le paiement, Whop le ramène tout seul
@@ -906,8 +950,11 @@ async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", d
     """
     target = safe_return_path(to)
     plan = "yearly" if plan == "yearly" else "monthly"
+    level = plans.clean_level(level)
     ent = await get_entitlement(request, force=True)
-    if not ent["paywall"] or ent["subscribed"]:
+    # Un abonné peut passer à un forfait SUPÉRIEUR (l'ancien abonnement se résilie depuis « Gérer mon abonnement »).
+    upgrade = bool(ent["subscribed"] and ent.get("level") in plans.LEVELS and plans.LEVELS.index(level) > plans.LEVELS.index(ent["level"]))
+    if not ent["paywall"] or (ent["subscribed"] and not upgrade):
         return RedirectResponse(target)
     ratelimit.check(request, "subscribe", 20)
     redirect_url = f"{_site_url()}/subscribe/done?to={quote(target, safe='')}"
@@ -917,8 +964,8 @@ async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", d
         country = geo_pricing.country_of(request.headers)
         tier = geo_pricing.tier_for(country)
         link, config_id, reason = await create_checkout_link(
-            "", redirect_url, ref, inline_plan=inline_plan_body(plan, tier),
-            extra_metadata={"wil_tier": str(tier), "wil_country": country or "?", "wil_plan": plan},
+            "", redirect_url, ref, inline_plan=inline_plan_body(level, plan, tier),
+            extra_metadata={"wil_tier": str(tier), "wil_country": country or "?", "wil_plan": plan, "wil_level": level},
         )
         if not link:
             # Pas de repli sur un lien fixe : son prix pourrait différer de celui affiché.
@@ -956,7 +1003,7 @@ async def subscribe(request: Request, to: str = "/app", plan: str = "monthly", d
     _set_cookie(response, RETURN_COOKIE, {"to": target}, 3600)
     if config_id:  # retient QUEL lien de paiement ce navigateur a ouvert, pour retrouver l'acheteur ensuite
         _known_configs[config_id] = ref
-        _set_cookie(response, BUYER_COOKIE, {"ch": config_id, "ref": ref}, 24 * 3600)
+        _set_cookie(response, BUYER_COOKIE, {"ch": config_id, "ref": ref, "lv": level, "pd": plan}, 24 * 3600)
     return response
 
 
@@ -1005,6 +1052,7 @@ async def subscribe_done(request: Request, to: str = "", n: int = 0, poll: str =
             return JSONResponse(content={"status": "ok", "to": back}, headers=no_store)
         found = await _recognize_buyer(buyer)
         if found:
+            await credits.record_level(found[0], buyer.get("lv"), buyer.get("pd") or "monthly")
             response = JSONResponse(content={"status": "ok", "to": back}, headers=no_store)
             _grant_login(response, *found)
             return response
@@ -1031,6 +1079,7 @@ async def subscribe_done(request: Request, to: str = "", n: int = 0, poll: str =
     if buyer.get("ch"):
         found = await _recognize_buyer(buyer)
         if found:
+            await credits.record_level(found[0], buyer.get("lv"), buyer.get("pd") or "monthly")
             response = RedirectResponse(back)
             _grant_login(response, *found)
             return response
@@ -1123,7 +1172,9 @@ def _read_paid_event(payload: dict) -> dict | None:
     # de NOTRE lien de paiement suffit alors à prouver que le paiement est le nôtre.
     if allowed and plan_id and plan_id not in allowed and not (ref and geo_checkout_ready()):
         return None
-    return {"uid": str(uid), "email": str(user.get("email") or ""), "config": str(config), "ref": str(ref or _known_configs.get(config, ""))}
+    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    return {"uid": str(uid), "email": str(user.get("email") or ""), "config": str(config), "ref": str(ref or _known_configs.get(config, "")),
+            "level": str(meta.get("wil_level") or ""), "period": str(meta.get("wil_plan") or "monthly")}
 
 
 @router.post("/webhooks/whop")
@@ -1154,6 +1205,7 @@ async def whop_webhook(request: Request):
             _grants_by_config[event["config"]] = grant
         _grants_by_user[event["uid"]] = grant["ts"]
         _entitlement_cache.pop(event["uid"], None)
+        await credits.record_level(event["uid"], event["level"], event["period"])
         print(f"[paywall] webhook : paiement confirmé pour {event['uid']}")
         stats.record_event("paiement")
     return JSONResponse(content={"ok": True})
@@ -1188,13 +1240,20 @@ const WIL_PW = __L__;
     '.wilpw-btn + .wilpw-btn{margin-top:10px}' +
     '.wilpw-sub{display:block;font-size:12px;font-weight:600;opacity:.92;margin-top:2px}' +
     '.wilpw-note{text-align:center;font-size:12px;color:#64748B;margin:12px 0 0}' +
-    '.wilpw-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}' +
-    '.wilpw-plans-one{grid-template-columns:minmax(0,1fr);max-width:280px;margin-left:auto;margin-right:auto}' +
+    '.wilpw-plans{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:14px}' +
+    '.wilpw-tog{display:flex;gap:6px;justify-content:center;margin-top:22px}' +
+    '.wilpw-tog button{border:1.5px solid #C4B5FD;background:#fff;color:#475569;font-weight:700;font-size:13px;padding:8px 16px;border-radius:999px;cursor:pointer}' +
+    '.wilpw-tog button.on{background:#7C3AED;border-color:#7C3AED;color:#fff}' +
+    '.wilpw-plan-credits{text-align:center;font-weight:800;font-size:14px;color:#7C3AED;margin:0 0 8px}' +
+    '.wilpw-det{margin:0 0 12px;font-size:12.5px;color:#334155}' +
+    '.wilpw-det summary{cursor:pointer;font-weight:700;color:#2563EB;text-align:center;list-style:none;margin-bottom:8px}' +
+    '.wilpw-det summary::-webkit-details-marker{display:none}' +
     '.wilpw-plan{position:relative;display:flex;flex-direction:column;background:#fff;border:1.5px solid #C4B5FD;border-radius:16px;padding:18px 12px 12px}' +
     '.wilpw-plan-best{border:2px solid #7C3AED;box-shadow:0 6px 18px rgba(124,58,237,.2)}' +
     '.wilpw-badge{position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:#7C3AED;color:#fff;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}' +
     '.wilpw-plan-name{font-size:14px;font-weight:800;margin:2px 0;text-align:center;color:#0F172A}' +
-    '.wilpw-plan-price{font-size:26px;font-weight:800;text-align:center;margin:0 0 2px;color:#2563EB}' +
+    '.wilpw-plan-price{font-size:30px;font-weight:800;text-align:center;margin:0 0 2px;color:#2563EB}' +
+    '.wilpw-plan-price b{font-weight:800}' +
     '.wilpw-plan-price span{font-size:12px;font-weight:600;color:#64748B;margin-left:3px}' +
     '.wilpw-plan-save{text-align:center;font-size:11.5px;font-weight:700;color:#16A34A;margin:0 0 10px;min-height:16px}' +
     '.wilpw-feats{list-style:none;padding:0;margin:0 0 12px;font-size:12px;line-height:1.4;color:#334155;flex:1}' +
@@ -1208,38 +1267,65 @@ function wilPwEsc(text) {
     return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
   });
 }
-function wilSubscribeHref(returnPath, plan) {
-  return '/subscribe?to=' + encodeURIComponent(returnPath) + (plan ? '&plan=' + plan : '');
+function wilSubscribeHref(returnPath, plan, level) {
+  return '/subscribe?to=' + encodeURIComponent(returnPath) + '&plan=' + (plan || 'monthly') + '&level=' + (level || 'pro');
 }
-// Boutons d'abonnement : annuel (mis en avant) + mensuel quand les deux plans existent, sinon le seul plan mensuel.
-// Cartes d'abonnement côte à côte (mensuel à gauche, annuel mis en avant à droite), avec tout ce que comprend le plan payant.
-function wilPwActions(returnPath) {
-  const P = WIL_PW.plans;
-  // SasPay (mobile money) est le moyen de paiement par défaut dans les pays où il est disponible ; Whop (carte) reste proposé en dessous.
-  const href = function (plan) {
-    return wilPwEsc(P.mobile ? '/subscribe/mobile?to=' + encodeURIComponent(returnPath) + '&plan=' + plan : wilSubscribeHref(returnPath, plan));
-  };
-  const feats = '<ul class="wilpw-feats">' + (WIL_PW.feats || []).map(function (f) { return '<li>' + wilPwEsc(f) + '</li>'; }).join('') + '</ul>';
-  const card = function (plan, title, price, per, best, save) {
-    return '<div class="wilpw-plan' + (best ? ' wilpw-plan-best' : '') + '">' +
-      (best ? '<span class="wilpw-badge">' + wilPwEsc(WIL_PW.best) + '</span>' : '') +
-      '<p class="wilpw-plan-name">' + wilPwEsc(title) + '</p>' +
-      '<p class="wilpw-plan-price">' + wilPwEsc(price) + '<span>' + wilPwEsc(per) + '</span></p>' +
-      '<p class="wilpw-plan-save">' + (save ? wilPwEsc(save) : '&nbsp;') + '</p>' + feats +
-      '<a class="wilpw-btn" href="' + href(plan) + '">' + wilPwEsc(WIL_PW.choose) + '</a>' +
-      (P.mobile ? '<a class="wilpw-link" style="font-size:12px" href="' + wilPwEsc(wilSubscribeHref(returnPath, plan)) + '">💳 ' + wilPwEsc(WIL_PW.cardLabel) + '</a>' : '') + '</div>';
-  };
-  let html = '<div class="wilpw-plans' + (P.hasYearly ? '' : ' wilpw-plans-one') + '">';
-  if (P.hasYearly) {
-    // Mensuel à gauche, annuel (mis en avant) à droite.
-    html += card('monthly', WIL_PW.planMonthly, P.monthly, WIL_PW.perMonth, false, '') +
-      card('yearly', WIL_PW.planYearly, P.yearly, WIL_PW.perYear, true, P.savePct > 0 ? WIL_PW.save.replace('{pct}', P.savePct) : '');
-  } else {
-    html += card('monthly', WIL_PW.planMonthly, P.monthly, WIL_PW.perMonth, true, '');
+function wilPwHref(returnPath, mobile, plan, level) {
+  return (mobile ? '/subscribe/mobile' : '/subscribe') + '?to=' + encodeURIComponent(returnPath) + '&plan=' + plan + '&level=' + level;
+}
+// Bascule mensuel / annuel : change les prix affichés et les adresses des boutons de tous les forfaits.
+// « Pro · 42 crédits restants ce mois-ci » (abonné) ou « 1 analyse gratuite restante ce mois-ci » (visiteur).
+function wilPlanLine(me) {
+  if (!me || !me.paywall) return '';
+  if (me.subscribed) {
+    const name = (WIL_PW.lv.levels[me.level] || {}).name || '';
+    const left = me.credits ? WIL_PW.lv.creditsLeft.replace('{left}', me.credits.left) : '';
+    return [name, left].filter(Boolean).join(' · ');
   }
-  return html + '</div>' + (P.mobile ? '<p class="wilpw-note">📱 ' + wilPwEsc(WIL_PW.mobileLabel) + '</p>' : '') + (P.tier > 1 ? '<p class="wilpw-note">' + wilPwEsc(WIL_PW.geoNote) + '</p>' : '') + '<p class="wilpw-note">' + wilPwEsc(WIL_PW.cancel) + '</p>' +
-    (P.mobileLogin ? '<a class="wilpw-link" href="' + wilPwEsc('/login/code?to=' + encodeURIComponent(returnPath)) + '">✉️ ' + wilPwEsc(WIL_PW.mobileLoginLabel) + '</a>' : '') +
-    '<a class="wilpw-link" href="' + wilPwEsc('/subscribe/done?to=' + encodeURIComponent(returnPath)) + '">' + wilPwEsc(WIL_PW.have) + '</a>';
+  return WIL_PW.lv.freeLeft.replace('{left}', me.free ? me.free.video : 0);
+}
+function wilPwSet(el, period) {
+  const root = el.closest('.wilpw-wrap');
+  if (!root) return;
+  const yearly = period === 'yearly';
+  root.querySelectorAll('.wilpw-tog button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-p') === period); });
+  root.querySelectorAll('.wilpw-plan').forEach(function (card) {
+    card.querySelector('.wilpw-plan-price b').textContent = card.getAttribute(yearly ? 'data-y' : 'data-m');
+    card.querySelector('.wilpw-plan-price span').textContent = yearly ? WIL_PW.lv.perYear : WIL_PW.lv.perMonth;
+    card.querySelector('.wilpw-plan-save').innerHTML = yearly ? wilPwEsc(WIL_PW.lv.equiv.replace('{price}', card.getAttribute('data-ym'))) : '&nbsp;';
+    card.querySelectorAll('a[data-hm]').forEach(function (a) { a.setAttribute('href', a.getAttribute(yearly ? 'data-hy' : 'data-hm')); });
+  });
+}
+// Forfaits payants (Découverte, Pro, Élite), mensuel ou annuel. SasPay (mobile money) est le moyen de paiement par défaut
+// dans les pays où il est disponible ; la carte (Whop) reste proposée en dessous.
+function wilPwActions(returnPath) {
+  const P = WIL_PW.plans, T = WIL_PW.lv, esc = wilPwEsc;
+  const have = '<a class="wilpw-link" href="' + esc('/subscribe/done?to=' + encodeURIComponent(returnPath)) + '">' + esc(WIL_PW.have) + '</a>';
+  if (!P.sellable) return have;
+  const cards = P.levels.map(function (lv) {
+    const info = T.levels[lv.key];
+    const best = lv.key === 'pro';
+    const feats = '<ul class="wilpw-feats">' + (info.head ? '<li style="font-weight:800;padding-left:0">' + esc(info.head) + '</li>' : '') +
+      info.feats.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
+    const hm = esc(wilPwHref(returnPath, P.mobile, 'monthly', lv.key)), hy = esc(wilPwHref(returnPath, P.mobile, 'yearly', lv.key));
+    const cm = esc(wilSubscribeHref(returnPath, 'monthly', lv.key)), cy = esc(wilSubscribeHref(returnPath, 'yearly', lv.key));
+    return '<div class="wilpw-plan' + (best ? ' wilpw-plan-best' : '') + '" data-m="' + esc(lv.monthly) + '" data-y="' + esc(lv.yearly) + '" data-ym="' + esc(lv.yearlyPerMonth) + '">' +
+      (best ? '<span class="wilpw-badge">' + esc(T.popular) + '</span>' : '') +
+      '<p class="wilpw-plan-name">' + esc(info.name) + '</p>' +
+      '<p class="wilpw-plan-price"><b>' + esc(lv.monthly) + '</b><span>' + esc(T.perMonth) + '</span></p>' +
+      '<p class="wilpw-plan-save">&nbsp;</p>' +
+      '<p class="wilpw-plan-credits">' + esc(T.credits.replace('{n}', lv.credits)) + '</p>' +
+      '<details class="wilpw-det"><summary>' + esc(T.seeIncluded) + '</summary>' + feats + '</details>' +
+      '<a class="wilpw-btn" data-hm="' + hm + '" data-hy="' + hy + '" href="' + hm + '">' + esc(T.cta.replace('{name}', info.name)) + '</a>' +
+      (P.mobile ? '<a class="wilpw-link" style="font-size:12px" data-hm="' + cm + '" data-hy="' + cy + '" href="' + cm + '">💳 ' + esc(WIL_PW.cardLabel) + '</a>' : '') + '</div>';
+  }).join('');
+  const toggle = '<div class="wilpw-tog"><button type="button" class="on" data-p="monthly" onclick="wilPwSet(this,\'monthly\')">' + esc(T.toggleMonthly) + '</button>' +
+    '<button type="button" data-p="yearly" onclick="wilPwSet(this,\'yearly\')">' + esc(T.toggleYearly) + ' ' + esc(T.yearlyBadge) + '</button></div>';
+  return '<div class="wilpw-wrap">' + toggle + '<div class="wilpw-plans">' + cards + '</div></div>' +
+    '<p class="wilpw-note">' + esc(T.creditNote) + '</p>' +
+    (P.mobile ? '<p class="wilpw-note">📱 ' + esc(WIL_PW.mobileLabel) + '</p>' : '') + (P.tier > 1 ? '<p class="wilpw-note">' + esc(WIL_PW.geoNote) + '</p>' : '') +
+    '<p class="wilpw-note">' + esc(WIL_PW.cancel) + '</p>' +
+    (P.mobileLogin ? '<a class="wilpw-link" href="' + esc('/login/code?to=' + encodeURIComponent(returnPath)) + '">✉️ ' + esc(WIL_PW.mobileLoginLabel) + '</a>' : '') + have;
 }
 // Carte gratuite (points forts) : lisible par tous, au-dessus des sections verrouillées.
 function wilFreeCardHtml(title, items) {
@@ -1294,6 +1380,27 @@ function wilLoadUnlocked(id) {
 """
 
 
+def plan_ui_labels(tt) -> dict:
+    """Textes des forfaits pour le sélecteur (noms, avantages, bascule mensuel / annuel)."""
+    disc = [tt(f"plan_disc_f{i}") for i in range(1, 9)]
+    pro = [tt(f"plan_pro_f{i}") for i in range(1, 5)]
+    elite = [tt(f"plan_elite_f{i}") for i in range(1, 4)]
+    pct = plans.yearly_discount_pct()
+    return {
+        "levels": {
+            "discovery": {"name": tt("plan_disc_name"), "head": "", "feats": disc},
+            "pro": {"name": tt("plan_pro_name"), "head": tt("plan_includes_disc"), "feats": pro},
+            "elite": {"name": tt("plan_elite_name"), "head": tt("plan_includes_pro"), "feats": elite},
+        },
+        "popular": tt("plan_popular"), "credits": tt("plan_credits"), "cta": tt("plan_cta"), "seeIncluded": tt("plan_plus_inclus"),
+        "perMonth": tt("plan_per_month"), "perYear": tt("plan_per_year"), "equiv": tt("plan_equiv"),
+        "toggleMonthly": tt("plan_toggle_monthly"), "toggleYearly": tt("plan_toggle_yearly"),
+        "yearlyBadge": tt("plan_yearly_badge").replace("{pct}", str(pct)),
+        "creditNote": tt("plan_credit_note").format(**plans.cost_note_values()),
+        "creditsLeft": tt("plan_credits_left"), "freeLeft": tt("plan_free_left"), "change": tt("plan_change"),
+    }
+
+
 def ui_js(tt) -> str:
     """JS partagé (panneau « verrouillé », bouton d'abonnement) avec les textes dans la langue de la page."""
     labels = {
@@ -1319,7 +1426,7 @@ def ui_js(tt) -> str:
         "cancel": tt("pw_cancel_anytime"),
         "geoNote": tt("pw_geo_note"),
         "plans": plan_prices(),
-        "feats": [tt("pw_pro_feat1"), tt("pw_pro_feat2"), tt("pw_pro_feat3")],
+        "lv": plan_ui_labels(tt),
         "choose": tt("pw_choose"),
         "mobileLabel": tt("pw_pay_mobile"),
         "mobileLoginLabel": tt("pw_login_email"),

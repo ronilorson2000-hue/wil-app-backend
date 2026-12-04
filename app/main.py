@@ -31,6 +31,7 @@ import uuid
 from collections import Counter
 from html import escape as _esc_html
 from datetime import datetime, timezone
+from urllib.parse import quote
 from pathlib import Path
 
 import httpx
@@ -51,7 +52,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel
 
-from app import errors, geo_pricing, login_code, monitoring, paywall, ratelimit, saspay, stats, token_box
+from app import errors, geo_pricing, login_code, monitoring, paywall, plans, ratelimit, saspay, stats, token_box
 from app.db import get_supabase
 from app.library_starter import get_starter_library
 from app.style_guide import get_style_guide
@@ -558,6 +559,98 @@ def home_head():
     return
 
 
+def _pricing_cards_html(tt, return_to: str = "/app") -> str:
+    """
+    Grille des tarifs (Gratuit + Découverte + Pro + Élite) avec bascule mensuel / annuel, aux prix du pays du visiteur.
+    Partagée par la section « Tarifs » de la page d'accueil et par la page /pricing.
+    """
+    prices = paywall.plan_prices()
+    pct = prices["savePct"]
+    names = {"discovery": tt("plan_disc_name"), "pro": tt("plan_pro_name"), "elite": tt("plan_elite_name")}
+    feats = {
+        "discovery": [tt(f"plan_disc_f{i}") for i in range(1, 9)],
+        "pro": [tt("plan_includes_disc")] + [tt(f"plan_pro_f{i}") for i in range(1, 5)],
+        "elite": [tt("plan_includes_pro")] + [tt(f"plan_elite_f{i}") for i in range(1, 4)],
+    }
+
+    def href(level: str, period: str) -> str:
+        base = "/subscribe/mobile" if prices["mobile"] else "/subscribe"
+        return _esc_html(f"{base}?to={quote(return_to, safe='')}&plan={period}&level={level}")
+
+    def li(text: str, head: bool = False) -> str:
+        if head:
+            return f'<li class="font-bold text-slate-900 mb-2">{_esc_html(text)}</li>'
+        return f'<li class="relative pl-5 mb-2"><span class="absolute left-0 text-green-600 font-bold">✓</span>{_esc_html(text)}</li>'
+
+    free_card = f"""
+      <div class="relative flex flex-col bg-white border border-violet-300 rounded-2xl p-5 pt-6">
+        <h3 class="font-bold text-lg text-center">{_esc_html(tt("plan_free_name"))}</h3>
+        <div class="text-3xl font-bold text-center text-blue-600 mt-2">{_esc_html(tt("plan_free_price"))}</div>
+        <p class="text-center text-xs font-bold text-slate-400 mt-1 mb-4">&nbsp;</p>
+        <ul class="text-[13px] leading-snug text-slate-700 mb-5 flex-1">{li(tt("plan_free_f1"))}{li(tt("plan_free_f2"))}</ul>
+        <a href="{_esc_html(return_to)}" class="block text-center px-3 py-3 rounded-xl bg-slate-100 text-slate-800 font-bold text-sm hover:bg-slate-200 transition">{_esc_html(tt("plan_free_cta"))}</a>
+      </div>"""
+    cards = free_card
+    for lv in prices["levels"]:
+        key = lv["key"]
+        best = key == "pro"
+        border = "border-2 border-violet-600 shadow-lg shadow-violet-200" if best else "border border-violet-300"
+        badge = (f'<span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-violet-600 text-white text-[11px] font-bold px-3 py-1 rounded-full whitespace-nowrap">'
+                 f'{_esc_html(tt("plan_popular"))}</span>') if best else ""
+        items = "".join(li(f, head=(i == 0 and key != "discovery")) for i, f in enumerate(feats[key]))
+        credits_line = tt("plan_credits").replace("{n}", str(lv["credits"]))
+        cta = tt("plan_cta").replace("{name}", names[key])
+        cards += f"""
+      <div class="wil-plan relative flex flex-col bg-white {border} rounded-2xl p-5 pt-6" data-m="{_esc_html(lv['monthly'])}" data-y="{_esc_html(lv['yearly'])}" data-ym="{_esc_html(lv['yearlyPerMonth'])}">
+        {badge}
+        <h3 class="font-bold text-lg text-center">{_esc_html(names[key])}</h3>
+        <div class="text-3xl font-bold text-center text-blue-600 mt-2"><span class="wil-price">{_esc_html(lv['monthly'])}</span><span class="wil-per text-sm font-semibold text-slate-400"> {_esc_html(tt("plan_per_month"))}</span></div>
+        <p class="wil-equiv text-center text-xs font-bold text-green-600 min-h-[1rem] mt-1 mb-1">&nbsp;</p>
+        <p class="text-center text-sm font-extrabold text-violet-700 mb-4">{_esc_html(credits_line)}</p>
+        <ul class="text-[13px] leading-snug text-slate-700 mb-5 flex-1">{items}</ul>
+        <a class="wil-cta block text-center px-3 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 transition" data-hm="{href(key, 'monthly')}" data-hy="{href(key, 'yearly')}" href="{href(key, 'monthly')}">{_esc_html(cta)}</a>
+      </div>"""
+    cost_note = tt("plan_credit_note").format(**plans.cost_note_values())
+    geo_note = f'<p class="text-center text-xs text-slate-500 mt-4">{_esc_html(tt("pw_geo_note"))}</p>' if prices["tier"] > 1 else ""
+    labels = json.dumps({"month": tt("plan_per_month"), "year": tt("plan_per_year"), "equiv": tt("plan_equiv")}, ensure_ascii=False).replace("</", "<\\/")
+    return f"""
+      <div id="wil-pricing" class="max-w-6xl mx-auto">
+        <div class="flex justify-center gap-2 mb-8">
+          <button type="button" data-p="monthly" class="wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 border-violet-600 bg-violet-600 text-white">{_esc_html(tt("plan_toggle_monthly"))}</button>
+          <button type="button" data-p="yearly" class="wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 border-violet-300 bg-white text-slate-600">{_esc_html(tt("plan_toggle_yearly"))} <span class="wil-badge text-green-600">{_esc_html(tt("plan_yearly_badge").replace("{pct}", str(pct)))}</span></button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">{cards}
+        </div>
+        <p class="text-center text-xs text-slate-500 mt-6">{_esc_html(cost_note)}</p>
+        {geo_note}
+        <p class="text-center text-xs text-slate-400 mt-2">{_esc_html(tt("pw_cancel_anytime"))}</p>
+      </div>
+      <script>
+      (function () {{
+        var L = {labels};
+        var root = document.getElementById('wil-pricing');
+        if (!root) return;
+        function setPeriod(p) {{
+          var yearly = p === 'yearly';
+          root.querySelectorAll('.wil-tog').forEach(function (b) {{
+            var on = b.getAttribute('data-p') === p;
+            b.className = 'wil-tog px-5 py-2 rounded-full text-sm font-bold border-2 ' + (on ? 'border-violet-600 bg-violet-600 text-white' : 'border-violet-300 bg-white text-slate-600');
+            var badge = b.querySelector('.wil-badge');
+            if (badge) {{ badge.className = 'wil-badge ' + (on ? 'text-green-200' : 'text-green-600'); }}
+          }});
+          root.querySelectorAll('.wil-plan').forEach(function (c) {{
+            c.querySelector('.wil-price').textContent = c.getAttribute(yearly ? 'data-y' : 'data-m');
+            c.querySelector('.wil-per').textContent = ' ' + (yearly ? L.year : L.month);
+            c.querySelector('.wil-equiv').textContent = yearly ? L.equiv.replace('{{price}}', c.getAttribute('data-ym')) : '\u00a0';
+            var a = c.querySelector('.wil-cta');
+            a.setAttribute('href', a.getAttribute(yearly ? 'data-hy' : 'data-hm'));
+          }});
+        }}
+        root.querySelectorAll('.wil-tog').forEach(function (b) {{ b.addEventListener('click', function () {{ setPeriod(b.getAttribute('data-p')); }}); }});
+      }})();
+      </script>"""
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     """
@@ -678,7 +771,7 @@ def home(request: Request):
             <div class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-200">
               <a href="/services" class="hover:text-white">{tt("nav_services")}</a>
               <a href="#how-it-works" class="hover:text-white">{tt("nav_how_it_works")}</a>
-              <a href="/pricing" class="hover:text-white">{tt("nav_pricing")}</a>
+              <a href="#pricing" class="hover:text-white">{tt("nav_pricing")}</a>
               {lang_menu}
             </div>
             <div class="flex items-center gap-2">
@@ -691,7 +784,7 @@ def home(request: Request):
                 <div class="fixed right-4 top-20 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-2 z-30 text-sm font-medium text-slate-600">
                   <a href="/services" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_services")}</a>
                   <a href="#how-it-works" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_how_it_works")}</a>
-                  <a href="/pricing" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_pricing")}</a>
+                  <a href="#pricing" class="block px-4 py-2 hover:bg-slate-50 hover:text-slate-900">{tt("nav_pricing")}</a>
                   <div class="border-t border-slate-100 mt-2 pt-2">
                     {lang_menu}
                   </div>
@@ -769,6 +862,12 @@ def home(request: Request):
             <button onclick="scrollTestimonials(1)" aria-label="{tt("results_next")}" type="button"
                     class="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-600 hover:text-blue-600 active:scale-90 transition">›</button>
           </div>
+
+          <section id="pricing" class="py-12 sm:py-20 border-t border-slate-100">
+            <h2 class="text-2xl sm:text-3xl font-bold text-center mb-2">{tt("plan_section_title")}</h2>
+            <p class="text-sm sm:text-base text-slate-500 text-center mb-10 sm:mb-12">{tt("plan_section_sub")}</p>
+            {_pricing_cards_html(tt)}
+          </section>
 
           <section id="faq" class="py-20 border-t border-slate-100">
             <h2 class="text-2xl sm:text-3xl font-bold text-center mb-14">{tt("faq_title")}</h2>
@@ -1029,61 +1128,18 @@ def services_page(request: Request):
 
 @app.get("/pricing", response_class=HTMLResponse)
 def pricing_page(request: Request):
-    """
-    Page "Pricing" — accessible uniquement via le lien du menu de la page
-    d'accueil (plus affichée en ligne dans le scroll de la landing page
-    elle-même, remplacée par la section "Résultats & Témoignages" à la
-    demande explicite de l'utilisateur, même logique déjà appliquée à
-    "Our Services").
-    """
+    """Page « Tarifs » (lien du menu) : mêmes forfaits que la section Tarifs de la page d'accueil."""
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
-    prices = paywall.plan_prices()
-    features = "".join(
-        f'<li class="relative pl-5 mb-2"><span class="absolute left-0 text-green-600 font-bold">✓</span>{tt(key)}</li>'
-        for key in ("pw_pro_feat1", "pw_pro_feat2", "pw_pro_feat3")
-    )
-
-    def plan_card(plan: str, title: str, price: str, per: str, best: bool, save: str) -> str:
-        """Même carte que sous un rapport verrouillé : nom, prix, contenu du plan, bouton."""
-        border = "border-2 border-violet-600 shadow-lg shadow-violet-200" if best else "border border-violet-300"
-        badge = (
-            f'<span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-violet-600 text-white text-[11px] font-bold px-3 py-1 rounded-full whitespace-nowrap">'
-            f'{tt("pw_best_value")}</span>' if best else ""
-        )
-        return f"""
-            <div class="relative flex flex-col bg-white {border} rounded-2xl p-4 pt-6 sm:p-6 sm:pt-8">
-              {badge}
-              <h3 class="font-bold text-base text-center">{title}</h3>
-              <div class="text-3xl font-bold text-center text-blue-600 mt-1">{price}<span class="text-sm font-semibold text-slate-400"> {per}</span></div>
-              <p class="text-center text-xs font-bold text-green-600 min-h-[1rem] mt-1 mb-4">{save}</p>
-              <ul class="text-[13px] leading-snug text-slate-700 mb-5 flex-1">{features}</ul>
-              <a href="/subscribe?to=/app&plan={plan}" class="block text-center px-3 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 transition">{tt("pw_choose")}</a>
-            </div>"""
-
-    if paywall.paywall_enabled():
-        save_text = tt("pw_save").replace("{pct}", str(prices["savePct"])) if prices["hasYearly"] and prices["savePct"] > 0 else ""
-        # Mensuel à gauche, annuel (mis en avant) à droite, comme sous les rapports verrouillés.
-        cards = plan_card("monthly", tt("pw_plan_monthly"), prices["monthly"], tt("pw_per_month"), not prices["hasYearly"], "")
-        if prices["hasYearly"]:
-            cards += plan_card("yearly", tt("pw_plan_yearly"), prices["yearly"], tt("pw_per_year"), True, save_text)
-        grid_class = "grid-cols-2 max-w-2xl" if prices["hasYearly"] else "grid-cols-1 max-w-xs"
-        geo_note = f'<p class="text-center text-xs text-slate-500 mt-6">{tt("pw_geo_note")}</p>' if prices["tier"] > 1 else ""
-        plans_html = f"""
-          <div class="grid {grid_class} gap-4 sm:gap-6 mx-auto">{cards}
-          </div>
-          {geo_note}
-          <p class="text-center text-xs text-slate-400 mt-6">{tt("pw_cancel_anytime")}</p>"""
-    else:
-        plans_html = f'<p class="text-center text-lg font-bold text-blue-600">{tt("pricing_pro_price")}</p>'
     return f"""
     <html lang="{lang}">
-      <head><title>{tt("pricing_title")} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
+      <head><title>{tt("plan_section_title")} — Wil App</title>{_SECONDARY_PAGE_HEAD}</head>
       <body class="bg-white text-slate-900 antialiased">
         {_secondary_page_nav_html(lang, "/pricing")}
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-          <h1 class="text-3xl font-bold text-center mb-12">{tt("pricing_title")}</h1>
-          {plans_html}
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+          <h1 class="text-3xl font-bold text-center mb-2">{tt("plan_section_title")}</h1>
+          <p class="text-sm text-slate-500 text-center mb-10">{tt("plan_section_sub")}</p>
+          {_pricing_cards_html(tt)}
         </div>
       </body>
     </html>
@@ -1522,7 +1578,7 @@ async def tiktok_callback(request: Request):
               // VRAIE raison (data.detail, fournie par FastAPI) au lieu d'un
               // message générique qui masque le problème.
               if (!ok) {{
-                if (status === 402) {{
+                if (status === 402 && !(data && data.error_code === 'no_credits')) {{
                   // Essai gratuit déjà utilisé : abonnement requis avant de relancer une analyse.
                   document.getElementById('next-step').style.display = 'none';
                   document.getElementById('analysis-result').innerHTML = wilNoticeHtml(WIL_PW.featTitle, WIL_PW.trial, '/app');
@@ -3273,7 +3329,7 @@ def tool_analyze_video_page(request: Request, niche_category: str = "", account_
                 clearInterval(stageInterval);
                 releaseWake();
                 if (!res.ok) {{
-                  if (res.status === 402) {{
+                  if (res.status === 402 && !(res.data && res.data.error_code === 'no_credits')) {{
                     // Analyse gratuite déjà utilisée : abonnement requis (aucun jeton dépensé).
                     document.getElementById('upload-error').innerHTML = wilNoticeHtml(WIL_PW.featTitle, WIL_PW.trial, '/tools/analyze-video');
                   }} else {{
@@ -4440,13 +4496,17 @@ __PW_JS__
           ? '<a href="' + esc(ME.manage_url) + '" target="_blank" rel="noopener" class="block w-full py-3.5 rounded-xl bg-blue-600 text-white font-bold text-sm text-center mb-3">' + esc(WIL_PW.manage) + '</a>' : '';
         openSheet('<p class="font-bold text-lg mb-1">' + esc(I18N.setManageSub) + '</p>' +
           '<p class="font-semibold text-green-600 mb-1">✅ ' + esc(WIL_PW.active) + '</p>' +
+          '<p class="text-sm font-bold text-violet-700 mb-1">' + esc(wilPlanLine(ME)) + '</p>' +
           (ME.email ? '<p class="text-sm text-slate-500 mb-5">' + esc(ME.email) + '</p>' : '<div class="mb-5"></div>') + manage +
-          '<a href="/auth/logout" class="block w-full py-3.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm text-center">' + esc(WIL_PW.logout) + '</a>');
+          '<a href="/auth/logout" class="block w-full py-3.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm text-center mb-5">' + esc(WIL_PW.logout) + '</a>' +
+          '<p class="font-bold text-sm text-slate-700 mb-1">' + esc(WIL_PW.lv.change) + '</p>' +
+          '<div class="wilpw" style="margin-bottom:0;">' + wilPwActions('/app#profile') + '</div>');
         return;
       }
       if (ME.paywall) {
         openSheet('<p class="font-bold text-lg mb-1">' + esc(I18N.setManageSub) + '</p>' +
-          '<p class="font-semibold text-blue-600 mb-2">' + esc(I18N.setSubPlan) + '</p>' +
+          '<p class="font-semibold text-blue-600 mb-1">' + esc(I18N.setSubPlan) + '</p>' +
+          '<p class="text-sm font-bold text-violet-700 mb-2">' + esc(wilPlanLine(ME)) + '</p>' +
           '<p class="text-sm text-slate-500 leading-relaxed mb-2">' + esc(WIL_PW.sub) + '</p>' +
           '<div class="wilpw" style="margin-bottom:0;">' + wilPwActions('/app#profile') + '</div>');
         return;
@@ -4529,7 +4589,7 @@ __PW_JS__
         '<div class="set-sep"></div>' +
         setRowHtml('share', I18N.setShare, '', 'data-set="share"', 'button') +
         setRowHtml('restore', I18N.setRestore, '', 'data-set="restore"', 'button') +
-        setRowHtml('subscription', I18N.setManageSub, ME.paywall ? (ME.subscribed ? WIL_PW.active : WIL_PW.free) : '', 'data-set="subscription"', 'button') +
+        setRowHtml('subscription', I18N.setManageSub, ME.paywall ? (ME.subscribed ? wilPlanLine(ME) : WIL_PW.free) : '', 'data-set="subscription"', 'button') +
         (tiktok ? setRowHtml('unlink', I18N.setDisconnect, '', 'data-set="disconnect"', 'button') : '') +
         setRowHtml('close', I18N.setCloseAccount, '', 'data-set="close"', 'button') +
         setRowHtml('contact', I18N.setContact, '', 'href="' + esc(CFG.whatsapp) + '" target="_blank" rel="noopener"', 'a') +
@@ -6246,7 +6306,7 @@ async def analyze_account(
             detail="Session invalide ou expirée. Reconnecte-toi avec TikTok.",
         )
     entitlement = await paywall.get_entitlement(request)
-    paywall.check_free_analysis(request, "account", entitlement["subscribed"])
+    await paywall.gate_analysis(request, "account", entitlement)
     await _guard_ai(request)
     access_token = session_data["access_token"]
     open_id = session_data["open_id"]
@@ -6856,6 +6916,7 @@ les conseils (sauf l'unique chiffre marquant autorisé dans "summary"/"strengths
     result = {"stats": stats, "ai_report": ai_report, "lang": lang}
     unlock_id = await asyncio.to_thread(paywall.store_analysis, "account", result)
     if entitlement["subscribed"]:
+        await paywall.charge_credits(request, entitlement, "account")
         return JSONResponse(content={**result, "report_id": unlock_id})
     if paywall.free_report_granted(request, "account", unlock_id):
         # L'analyse gratuite du visiteur : rapport COMPLET (tout le reste, ensuite, est payant).
@@ -6979,7 +7040,7 @@ async def analyze_video(
     besoin de rappeler l'API TikTok ni de revalider une session — juste
     un appel Claude sur des chiffres déjà en main, rapide et simple.
     """
-    await paywall.require_subscription(request)
+    entitlement = await paywall.require_credits(request, "videostats")
     await _guard_ai(request)
     if not ANTHROPIC_API_KEY:
         raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY manquant dans .env")
@@ -7156,6 +7217,7 @@ instructions :
     except json.JSONDecodeError:
         raise HTTPException(status_code=502, detail="Réponse IA invalide.")
 
+    await paywall.charge_credits(request, entitlement, "videostats")
     return JSONResponse(content=result)
 
 
@@ -7693,7 +7755,7 @@ async def analyze_video_upload(
     # Non-abonné : une analyse d'essai (le rapport reste verrouillé) ; ensuite, abonnement requis
     # AVANT de dépenser le moindre jeton.
     entitlement = await paywall.get_entitlement(request)
-    paywall.check_free_analysis(request, "video", entitlement["subscribed"])
+    await paywall.gate_analysis(request, "video", entitlement)
     await _guard_ai(request)
 
     published = already_published.strip().lower() == "true"
@@ -7716,6 +7778,7 @@ async def analyze_video_upload(
     )
 
     if entitlement["subscribed"]:
+        await paywall.charge_credits(request, entitlement, "video")
         return JSONResponse(content=result)
     unlock_id = await asyncio.to_thread(paywall.store_analysis, "video", result)
     if paywall.free_report_granted(request, "video", unlock_id):
@@ -7775,7 +7838,7 @@ async def video_upload_start(body: VideoUploadStart, request: Request):
         raise HTTPException(status_code=500, detail="GEMINI_API_KEY manquant dans .env")
     # Refus immédiat (avant tout envoi de vidéo) si la limite d'analyses gratuites du jour est atteinte.
     entitlement = await paywall.get_entitlement(request)
-    paywall.check_free_analysis(request, "video", entitlement["subscribed"])
+    await paywall.gate_analysis(request, "video", entitlement)
     if body.size <= 0:
         raise HTTPException(status_code=400, detail="Fichier vide.")
     if body.size > MAX_VIDEO_BYTES:
@@ -7914,6 +7977,9 @@ async def video_job_status(job_id: str, request: Request):
     if not job["unlock_id"]:
         job["unlock_id"] = await asyncio.to_thread(paywall.store_analysis, "video", result)
     if entitlement["subscribed"]:
+        if not job.get("charged"):
+            job["charged"] = True  # débité UNE fois, même si la page interroge plusieurs fois
+            await paywall.charge_credits(request, entitlement, "video")
         # report_id : permet de retrouver ce rapport après une actualisation de la page.
         return JSONResponse(content={"status": "done", "result": {**result, "report_id": job["unlock_id"]}}, headers=headers)
     if paywall.free_report_granted(request, "video", job["unlock_id"]):
@@ -8020,7 +8086,7 @@ async def analyze_transcript(
     "Analyser la vidéo") : oriente l'angle des instructions données,
     sans jamais inventer de statistique.
     """
-    await paywall.require_subscription(request)
+    entitlement = await paywall.require_credits(request, "transcript")
     await _guard_ai(request)
     if not ANTHROPIC_API_KEY:
         raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY manquant dans .env")
@@ -8162,6 +8228,7 @@ exactement ces champs :
     except json.JSONDecodeError:
         raise HTTPException(status_code=502, detail="Réponse IA invalide, impossible de l'analyser.")
 
+    await paywall.charge_credits(request, entitlement, "transcript")
     return JSONResponse(content=analysis)
 
 
@@ -8372,7 +8439,7 @@ async def write_script(
     ce qu'on montre, texte à l'écran), texte complet à lire, description, hashtags et conseils de tournage.
     L'onglet « Script » sert maintenant à écrire (l'analyse d'une vidéo existe déjà à part).
     """
-    await paywall.require_subscription(request)
+    entitlement = await paywall.require_credits(request, "script")
     await _guard_ai(request)
     topic = _clean_text(topic, MAX_SCRIPT_TOPIC_CHARS)
     if not topic:
@@ -8418,6 +8485,7 @@ Réponds avec un objet JSON (pas de markdown, pas de balises de code), RÉDIGÉ 
 }}"""
 
     script = await _generate_script_json(prompt)
+    await paywall.charge_credits(request, entitlement, "script")
     return JSONResponse(content=script)
 
 def _spoken_words(text: str) -> int:
@@ -8508,7 +8576,7 @@ async def improve_script(request: Request, report_id: str, ui_lang: str = DEFAUL
     par le rapport, avec à peu près la même longueur que l'original. Le rapport complet est relu côté serveur (jamais
     envoyé par le navigateur) : abonnés uniquement.
     """
-    await paywall.require_subscription(request)
+    entitlement = await paywall.require_credits(request, "improve")
     await _guard_ai(request)
     stored = await asyncio.to_thread(paywall.load_analysis, report_id)
     if not stored or stored.get("kind") != "video" or not isinstance(stored.get("payload"), dict):
@@ -8531,5 +8599,6 @@ async def improve_script(request: Request, report_id: str, ui_lang: str = DEFAUL
             break
         note = (f"\nATTENTION : ta version précédente faisait {words} mots alors qu'il en faut environ {target}. "
                 f"Recommence en visant {target} mots.\n")
+    await paywall.charge_credits(request, entitlement, "improve")
     return JSONResponse(content=best, headers={"Cache-Control": "no-store"})
 

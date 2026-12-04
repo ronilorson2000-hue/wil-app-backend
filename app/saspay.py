@@ -34,9 +34,9 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import email_check, geo_pricing, paywall, ratelimit
+from app import credits, email_check, geo_pricing, paywall, plans, ratelimit
 from app.db import get_supabase
-from app.translations import DEFAULT_LANG, SUPPORTED_LANGS
+from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
 router = APIRouter()
 
@@ -82,9 +82,9 @@ def uid_for(email: str) -> str:
     return UID_PREFIX + hashlib.sha256(email.strip().lower().encode()).hexdigest()[:24]
 
 
-def price_fcfa(tier: int, plan: str) -> int:
-    """Prix du pays en FCFA : euros × taux fixe, arrondi au multiple de 5 supérieur."""
-    eur = geo_pricing.amount(tier, plan)
+def price_fcfa(level: str, tier: int, plan: str) -> int:
+    """Prix du forfait dans le pays en FCFA : euros × taux fixe, arrondi au multiple de 5 supérieur."""
+    eur = plans.amount(level, tier, plan)
     return int(math.ceil(eur * FCFA_PER_EUR / 5.0) * 5)
 
 
@@ -109,6 +109,14 @@ async def status(uid: str) -> tuple[bool, str | None]:
             print(f"[saspay] lecture de l'accès impossible : {str(exc)[:160]}")
     _access_cache[uid] = (time.time(), active)
     return active, None
+
+
+def split_plan(value: str) -> tuple[str, str]:
+    """« pro:yearly » -> ("pro", "yearly") ; un ancien enregistrement « yearly » donne le forfait Pro par défaut."""
+    level, _, period = str(value or "").partition(":")
+    if not period:
+        level, period = "pro", level
+    return plans.clean_level(level), "yearly" if period == "yearly" else "monthly"
 
 
 def _extend_access(sb, uid: str, email: str, plan: str) -> None:
@@ -136,7 +144,9 @@ def _apply_payment(session_id: str) -> bool:
     if not claimed.data:
         return False
     row = claimed.data[0]
-    _extend_access(sb, row["uid"], row["email"], row["plan"])
+    level, period = split_plan(row["plan"])
+    _extend_access(sb, row["uid"], row["email"], period)
+    credits.record_level_sync(row["uid"], level, period)
     print(f"[saspay] paiement confirmé ({row['plan']}) pour {row['uid']}")
     return True
 
@@ -303,7 +313,8 @@ def _page(lang: str, body: str, extra_head: str = "") -> HTMLResponse:
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
-def _form_page(request: Request, to: str, plan: str, error: str = "", email: str = "", name: str = "", phone: str = "", why: str = "") -> HTMLResponse:
+def _form_page(request: Request, to: str, plan: str, error: str = "", email: str = "", name: str = "", phone: str = "", why: str = "",
+               level: str = "pro") -> HTMLResponse:
     lang = _lang(request)
     s = _T.get(lang, _T["fr"])
     country = geo_pricing.country_of(request.headers)
@@ -314,16 +325,19 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
     email = email or (auth.get("email") if auth and str(auth.get("uid", "")).startswith(UID_PREFIX) else "") or ""
     cur_label = "FCFA"
 
+    level = plans.clean_level(level)
+    level_name = t(lang, {"discovery": "plan_disc_name", "pro": "plan_pro_name", "elite": "plan_elite_name"}[level])
+
     def option(value: str, label: str) -> str:
-        eur = geo_pricing.amount(tier, value)
+        eur = plans.amount(level, tier, value)
         checked = " checked" if plan == value else ""
-        return (f'<label class="opt"><input type="radio" name="plan" value="{value}"{checked}>{escape(label)} — {_fmt(price_fcfa(tier, value))} {cur_label}'
-                f'<small>≈ {eur:g} €</small></label>')
+        return (f'<label class="opt"><input type="radio" name="plan" value="{value}"{checked}>{escape(label)} — {_fmt(price_fcfa(level, tier, value))} {cur_label}'
+                f'<small>≈ {plans.fmt_eur(eur)}</small></label>')
 
     err = f'<p class="err">{escape(error)}</p>' if error else ""
     body = (
-        f'<h1>{escape(s["title"])}</h1><p>{escape(s["sub"])}</p>{err}'
-        f'<form method="post" action="/subscribe/mobile"><input type="hidden" name="to" value="{escape(to)}">'
+        f'<h1>{escape(s["title"])}</h1><p><strong>{escape(level_name)}</strong> · {escape(t(lang, "plan_credits").format(n=plans.credits_for(level)))}</p><p>{escape(s["sub"])}</p>{err}'
+        f'<form method="post" action="/subscribe/mobile"><input type="hidden" name="to" value="{escape(to)}"><input type="hidden" name="level" value="{level}">'
         f'{option("monthly", s["monthly"])}{option("yearly", s["yearly"])}'
         f'<label for="e">{escape(s["email"])}</label><input id="e" type="email" name="email" required maxlength="254" autocomplete="email" value="{escape(email)}">'
         f'<label for="n">{escape(s["name"])}</label><input id="n" type="text" name="name" required maxlength="80" autocomplete="name" value="{escape(name)}">'
@@ -342,16 +356,17 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
 
 # ----------------------------------------------------------------- routes
 @router.get("/subscribe/mobile", response_class=HTMLResponse)
-async def mobile_form(request: Request, to: str = "/app", plan: str = "yearly"):
+async def mobile_form(request: Request, to: str = "/app", plan: str = "monthly", level: str = "pro"):
     target = paywall.safe_return_path(to)
-    return _form_page(request, target, "monthly" if plan == "monthly" else "yearly")
+    return _form_page(request, target, "yearly" if plan == "yearly" else "monthly", level=level)
 
 
 @router.post("/subscribe/mobile")
 async def mobile_start(request: Request):
     form = {k: v[0] for k, v in parse_qs((await request.body()).decode("utf-8", "ignore"), keep_blank_values=True).items()}
     target = paywall.safe_return_path(form.get("to"))
-    plan = "monthly" if form.get("plan") == "monthly" else "yearly"
+    plan = "yearly" if form.get("plan") == "yearly" else "monthly"
+    level = plans.clean_level(form.get("level"))
     email = (form.get("email") or "").strip().lower()
     name = re.sub(r"\s+", " ", (form.get("name") or "")).strip()[:80]
     phone = re.sub(r"[^0-9+]", "", form.get("phone") or "")[:20]
@@ -359,35 +374,35 @@ async def mobile_start(request: Request):
     s = _T.get(lang, _T["fr"])
     country = geo_pricing.country_of(request.headers)
     if not available_for(country):
-        return _form_page(request, target, plan)
+        return _form_page(request, target, plan, level=level)
     ratelimit.check(request, "mobile-pay", 12, window=3600)
     if not _EMAIL.match(email):
-        return _form_page(request, target, plan, s["bad_email"], email, name, phone)
+        return _form_page(request, target, plan, s["bad_email"], email, name, phone, level=level)
     if email_check.is_disposable(email):
-        return _form_page(request, target, plan, s["temp_email"], email, name, phone)
+        return _form_page(request, target, plan, s["temp_email"], email, name, phone, level=level)
     if len(name) < 2:
-        return _form_page(request, target, plan, s["bad_name"], email, name, phone)
+        return _form_page(request, target, plan, s["bad_name"], email, name, phone, level=level)
     tier = geo_pricing.tier_for(country)
-    amount = price_fcfa(tier, plan)
+    amount = price_fcfa(level, tier, plan)
     ref = secrets.token_urlsafe(16)
     uid = uid_for(email)
     return_url = f"{paywall._site_url()}/subscribe/mobile/done?r={ref}&to={quote(target, safe='')}"
     session_id, url, why = await _create_session(
         amount, currency_for(country) or "XOF", email, name, phone, country, return_url,
-        {"wil_uid": uid, "wil_plan": plan, "wil_ref": ref, "wil_tier": str(tier)},
+        {"wil_uid": uid, "wil_plan": plan, "wil_level": level, "wil_ref": ref, "wil_tier": str(tier)},
     )
     if not session_id:
         print(f"[saspay] session impossible : {why}")
-        return _form_page(request, target, plan, s["fail"], email, name, phone, "session:" + why)
+        return _form_page(request, target, plan, s["fail"], email, name, phone, "session:" + why, level=level)
     sb = get_supabase()
     try:
         await asyncio.to_thread(lambda: sb.table("mobile_payments").insert({
-            "session_id": session_id, "ref": ref, "uid": uid, "email": email, "plan": plan,
+            "session_id": session_id, "ref": ref, "uid": uid, "email": email, "plan": f"{level}:{plan}",
             "amount": amount, "currency": currency_for(country) or "XOF", "status": "pending",
         }).execute())
     except Exception as exc:
         print(f"[saspay] enregistrement du paiement impossible : {str(exc)[:160]}")
-        return _form_page(request, target, plan, s["fail"], email, name, phone, "db:" + str(exc)[:120])
+        return _form_page(request, target, plan, s["fail"], email, name, phone, "db:" + str(exc)[:120], level=level)
     return RedirectResponse(url, status_code=303)
 
 
@@ -426,7 +441,7 @@ async def mobile_done(request: Request, r: str = "", to: str = "/app", poll: str
         return JSONResponse({"status": "failed" if state == "failed" else "waiting"}, headers=no_store)
 
     here = f"/subscribe/mobile/done?r={quote(r, safe='')}&to={quote(target, safe='')}"
-    retry = f"/subscribe/mobile?to={quote(target, safe='')}"
+    retry = f"/subscribe/mobile?to={quote(target, safe='')}&level={split_plan(payment['plan'])[0]}&plan={split_plan(payment['plan'])[1]}"
     texts = {k: s[k] for k in ("failed_t", "failed_s", "retry", "late_t", "late_s", "reopen")}
     body = (
         f'<div class="c"><div class="spin" id="sp"></div><h1 id="t">{escape(s["wait_t"])}</h1><p id="s">{escape(s["wait_s"])}</p>'
