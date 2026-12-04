@@ -6865,9 +6865,12 @@ les conseils (sauf l'unique chiffre marquant autorisé dans "summary"/"strengths
     unlock_id = await asyncio.to_thread(paywall.store_analysis, "account", result)
     if entitlement["subscribed"]:
         return JSONResponse(content={**result, "report_id": unlock_id})
-    response = JSONResponse(content=paywall.build_teaser("account", result, unlock_id))
-    paywall.mark_free_used(response, request, "account")
-    return response
+    if paywall.free_report_granted(request, "account", unlock_id):
+        # L'analyse gratuite du visiteur : rapport COMPLET (tout le reste, ensuite, est payant).
+        response = JSONResponse(content={**result, "report_id": unlock_id})
+        paywall.mark_free_used(response, request, "account", unlock_id)
+        return response
+    return JSONResponse(content=paywall.build_teaser("account", result, unlock_id))
 
 
 def _build_underperformance_diagnosis(
@@ -7723,9 +7726,11 @@ async def analyze_video_upload(
     if entitlement["subscribed"]:
         return JSONResponse(content=result)
     unlock_id = await asyncio.to_thread(paywall.store_analysis, "video", result)
-    response = JSONResponse(content=paywall.build_teaser("video", result, unlock_id))
-    paywall.mark_free_used(response, request, "video")
-    return response
+    if paywall.free_report_granted(request, "video", unlock_id):
+        response = JSONResponse(content={**result, "report_id": unlock_id})
+        paywall.mark_free_used(response, request, "video", unlock_id)
+        return response
+    return JSONResponse(content=paywall.build_teaser("video", result, unlock_id))
 
 
 # --------------------------------------------------------------------------
@@ -7919,11 +7924,14 @@ async def video_job_status(job_id: str, request: Request):
     if entitlement["subscribed"]:
         # report_id : permet de retrouver ce rapport après une actualisation de la page.
         return JSONResponse(content={"status": "done", "result": {**result, "report_id": job["unlock_id"]}}, headers=headers)
-    response = JSONResponse(
+    if paywall.free_report_granted(request, "video", job["unlock_id"]):
+        # L'analyse gratuite du visiteur : rapport COMPLET (tout le reste, ensuite, est payant).
+        response = JSONResponse(content={"status": "done", "result": {**result, "report_id": job["unlock_id"]}}, headers=headers)
+        paywall.mark_free_used(response, request, "video", job["unlock_id"])
+        return response
+    return JSONResponse(
         content={"status": "done", "result": paywall.build_teaser("video", result, job["unlock_id"])}, headers=headers
     )
-    paywall.mark_free_used(response, request, "video")
-    return response
 
 
 class VideoEstimateFeedback(BaseModel):

@@ -442,10 +442,31 @@ def free_quota_left(request: Request, kind: str) -> int:
     return max(0, _free_total() - sum(_free_counts(request).values()))
 
 
-def mark_free_used(response, request: Request, kind: str) -> None:
-    counts = _free_counts(request)
+def _free_report_ids(request: Request) -> list[str]:
+    data = _unsign(request.cookies.get(FREE_COOKIE)) or {}
+    ids = data.get("ids")
+    return [str(x) for x in ids if isinstance(x, str)][-3:] if isinstance(ids, list) else []
+
+
+def free_report_granted(request: Request, kind: str, report_id: str | None) -> bool:
+    """
+    Vrai si CE visiteur (non abonné) a droit au rapport COMPLET : c'est son analyse gratuite, soit pas encore consommée,
+    soit déjà livrée (le rapport reste lisible en rechargeant la page tant que le cookie d'essai est là).
+    """
+    if report_id and report_id in _free_report_ids(request):
+        return True
+    return free_quota_left(request, kind) > 0
+
+
+def mark_free_used(response, request: Request, kind: str, report_id: str | None = None) -> None:
+    counts: dict = _free_counts(request)
+    ids = _free_report_ids(request)
+    if report_id and report_id in ids:
+        return  # déjà comptée (nouvelle lecture du même rapport)
     counts[kind] = counts.get(kind, 0) + 1
-    _set_cookie(response, FREE_COOKIE, counts, FREE_TTL_SECONDS)
+    if report_id:
+        ids.append(report_id)
+    _set_cookie(response, FREE_COOKIE, {**counts, "ids": ids[-3:]}, FREE_TTL_SECONDS)
 
 
 # ----------------------------------------------------------------- rapports verrouillés
@@ -540,8 +561,9 @@ async def get_analysis(analysis_id: str, request: Request):
     if not stored:
         raise HTTPException(status_code=404, detail="Rapport introuvable ou expiré.")
     headers = {"Cache-Control": "no-store"}
-    if (await get_entitlement(request))["subscribed"]:
-        return JSONResponse(content={"kind": stored["kind"], "report": stored["payload"]}, headers=headers)
+    if (await get_entitlement(request))["subscribed"] or analysis_id in _free_report_ids(request):
+        # Abonné, ou rapport de l'analyse gratuite de ce visiteur : rapport complet.
+        return JSONResponse(content={"kind": stored["kind"], "report": {**stored["payload"], "report_id": analysis_id}}, headers=headers)
     teaser = build_teaser(stored["kind"], stored["payload"], analysis_id)
     return JSONResponse(content={"kind": stored["kind"], "locked": True, "teaser": teaser}, headers=headers)
 
