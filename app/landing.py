@@ -58,12 +58,9 @@ def _app_mock(tt) -> str:
     return f"""
     <div class="relative mx-auto max-w-5xl px-4 sm:px-6 -mt-2">
       <div class="absolute inset-x-10 -top-6 h-24 rounded-full blur-3xl opacity-60" style="background:linear-gradient(90deg,#2563EB,#7C3AED)"></div>
-      <div class="relative rounded-2xl border border-white/10 bg-[#0E0B1C] shadow-2xl shadow-blue-900/30 overflow-hidden text-left">
-        <div class="flex items-center gap-1.5 px-4 py-3 border-b border-white/10">
-          <span class="w-2.5 h-2.5 rounded-full bg-white/20"></span><span class="w-2.5 h-2.5 rounded-full bg-white/20"></span><span class="w-2.5 h-2.5 rounded-full bg-white/20"></span>
-        </div>
+      <div class="relative text-left">
         <div class="flex">
-          <div class="hidden sm:block w-48 shrink-0 border-r border-white/10 p-3 space-y-1">{side}</div>
+          <div class="hidden sm:block w-48 shrink-0 p-3 space-y-1">{side}</div>
           <div class="flex-1 p-4 sm:p-6 grid gap-4 sm:grid-cols-3">
             <div class="{card} flex items-center gap-4 sm:col-span-1">
               {_ring(78, "")}
