@@ -55,6 +55,7 @@ from pydantic import BaseModel
 from app import errors, geo_pricing, login_code, monitoring, paywall, plans, ratelimit, saspay, stats, token_box
 from app.db import get_supabase
 from app.library_starter import get_starter_library
+from app import darkpage
 from app.style_guide import get_style_guide
 from app.legal import render_legal
 from app.translations import DEFAULT_LANG, LANG_FLAGS, LANG_NAMES, SUPPORTED_LANGS, niche_label, t
@@ -364,11 +365,9 @@ def _error_response(request: Request, status: int, detail, headers=None):
         lang = _detect_ui_lang(request)
         message = t(lang, "err_" + payload["error_code"]) if payload["error_code"] not in ("quota_used", "subscription_required") else t(lang, "pw_feature_sub")
         message = message.replace("{max}", str(payload.get("max", "")))
-        page = f"""<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wil App</title><style>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap'); body{{font-family:Inter,system-ui,sans-serif;max-width:440px;margin:90px auto;padding:0 20px;text-align:center;color:#0F172A}}
-p{{line-height:1.5;color:#475569}}.btn{{display:inline-block;margin-top:14px;padding:14px 22px;border-radius:12px;background:#2563EB;color:#fff;font-weight:700;text-decoration:none}}
-.btn:hover{{background:#7C3AED}}</style></head><body><div style="font-size:44px">😕</div><h1 style="font-size:22px">Wil App</h1>
-<p>{_esc_html(message)}</p><a class="btn" href="/app">{_esc_html(t(lang, "back_home"))}</a></body></html>"""
+        body = (f'<div class="c"><div style="font-size:44px">😕</div><h1>Wil App</h1><p>{_esc_html(message)}</p>'
+                f'<a class="btn" href="/app">{_esc_html(t(lang, "back_home"))}</a></div>')
+        page = darkpage.shell(lang, body)
         return HTMLResponse(page, status_code=status, headers=headers)
     return JSONResponse(payload, status_code=status, headers=headers)
 
@@ -1128,7 +1127,7 @@ async def tiktok_callback(request: Request):
         </script>
         <style>
           body {{ font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-align: center;
-                  margin: 0; padding: 56px 20px; color: #0F172A; background: #EFF6FF; }}
+                  margin: 0; padding: 56px 20px; color: #fff; background: radial-gradient(ellipse 90% 45% at 50% 0%, rgba(37,99,235,.26) 0%, rgba(76,29,149,.16) 45%, #07060F 85%) no-repeat, #07060F; }}
           {_ACCOUNT_REPORT_CSS}{_VIOLET_BUTTONS_CSS}
           .card.profile {{ text-align: center; }}
           img.avatar {{ width: 96px; height: 96px; border-radius: 9999px; object-fit: cover; }}
@@ -1137,9 +1136,9 @@ async def tiktok_callback(request: Request):
           .username {{ color: #B4B4BC; margin: 0 0 8px; font-size: 14px; }}
           .stats {{ display: flex; justify-content: center; gap: 24px; margin-top: 20px;
                     padding-top: 20px; border-top: 1px solid #3A2F55; font-size: 13px; color: #B4B4BC; }}
-          a.home {{ display: block; margin-top: 24px; color: #2563EB; text-decoration: none;
+          a.home {{ display: block; margin-top: 24px; color: #7DD3FC; text-decoration: none;
                     font-size: 14px; font-weight: 500; }}
-          a.home:hover {{ color: #1D4ED8; }}
+          a.home:hover {{ color: #fff; }}
           .btn-pill {{ padding: 7px 9px; border-radius: 999px; border: 1px solid #2563EB;
                        background: #2563EB; color: #FFFFFF; font-weight: 600; font-size: 11px;
                        cursor: pointer; transition: background 0.15s ease; white-space: nowrap;
@@ -1284,7 +1283,9 @@ def report_page(request: Request, analysis_id: str):
         <meta name="viewport" content="width=device-width, initial-scale=1">{_ONBOARDING_HEAD_ASSETS}
         <style>
           body {{ font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-align: center; margin: 0; padding: 40px 20px; color: #0F172A; background: #EFF6FF; }}
+          {_THEME_CSS}
           a.home {{ display: block; margin-top: 24px; color: #2563EB; text-decoration: none; font-size: 14px; font-weight: 500; }}
+          html.wil-dark a.home {{ color: #7DD3FC; }}
           {_ACCOUNT_REPORT_CSS}{_VIOLET_BUTTONS_CSS}
         </style>
       </head>
@@ -1373,18 +1374,20 @@ def report_page(request: Request, analysis_id: str):
 # séparée du tableau de bord — voir /tools/analyze-video, /tools/analyze-script,
 # /tools/trending-ideas).
 _TOOL_PAGE_STYLE = """
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap'); 
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
   * { box-sizing: border-box; }
-  body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; margin: 0; padding: 40px 20px; color: #1a1a1a; }
+  html { background: #07060F; color-scheme: dark; }
+  body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; margin: 0; padding: 40px 20px; color: #fff;
+         background: radial-gradient(ellipse 90% 45% at 50% 0%, rgba(37,99,235,.26) 0%, rgba(76,29,149,.16) 45%, #07060F 85%) no-repeat, #07060F; min-height: 100vh; }
   .wrap { max-width: 460px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 0 0 6px; }
-  .subtitle { color: #666; font-size: 13px; margin: 0 0 24px; line-height: 1.5; }
-  .card { border: 1px solid #eee; border-radius: 14px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-  input, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 10px; font-family: inherit; }
+  h1 { font-size: 22px; margin: 0 0 6px; font-weight: 800; }
+  .subtitle { color: #94A3B8; font-size: 13px; margin: 0 0 24px; line-height: 1.5; }
+  .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 24px; box-shadow: 0 6px 20px rgba(0,0,0,.35); color: #E2E8F0; }
+  input, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; margin-bottom: 10px; font-family: inherit; }
   button.primary { width: 100%; padding: 12px; border-radius: 10px; border: none; background: #2563EB; color: white; cursor: pointer; font-weight: 600; font-size: 15px; }
-  a.back { display: inline-block; margin-bottom: 20px; color: #1d4ed8; text-decoration: none; font-size: 14px; }
+  a.back { display: inline-block; margin-bottom: 20px; color: #7DD3FC; text-decoration: none; font-size: 14px; }
   .bullets { padding-left: 18px; }
-  .loading { color: #777; font-size: 14px; }
+  .loading { color: #94A3B8; font-size: 14px; }
 """ + _VIOLET_BUTTONS_CSS
 
 
@@ -1399,9 +1402,86 @@ _NAV_POSITION_CSS = """
 # Thème sombre (Paramètres > Apparence) : inversion des couleurs de la page,
 # avec les images/vidéos remises à l'endroit. Choix v1 : un seul jeu de CSS pour
 # toutes les pages d'outils ; les emojis colorés sont inversés eux aussi.
-_THEME_CSS = """
-  html.wil-dark { filter: invert(1) hue-rotate(180deg); background: #fff; }
-  html.wil-dark img, html.wil-dark video, html.wil-dark canvas { filter: invert(1) hue-rotate(180deg); }
+_THEME_CSS = r"""
+  /* Thème sombre = même style que la page d'accueil (fond #07060F, cartes en verre, texte blanc).
+     Actif par défaut ; Paramètres > Apparence permet de revenir au clair. */
+  html.wil-dark { color-scheme: dark; background: #07060F; }
+  html.wil-dark body { background: radial-gradient(ellipse 90% 45% at 50% 0%, rgba(37,99,235,.26) 0%, rgba(76,29,149,.16) 45%, #07060F 85%) no-repeat fixed, #07060F; color: #fff; }
+  /* Textes */
+  html.wil-dark .text-slate-900, html.wil-dark .text-slate-800 { color: #fff; }
+  html.wil-dark .text-slate-700, html.wil-dark .text-slate-600 { color: #E2E8F0; }
+  html.wil-dark .text-slate-500, html.wil-dark .text-slate-400 { color: #94A3B8; }
+  html.wil-dark .text-blue-600, html.wil-dark .text-blue-700, html.wil-dark .hover\:text-blue-700:hover { color: #7DD3FC; }
+  html.wil-dark .text-red-600 { color: #F87171; }
+  html.wil-dark .text-green-600, html.wil-dark .text-green-700 { color: #4ADE80; }
+  html.wil-dark .text-violet-700 { color: #C4B5FD; }
+  html.wil-dark .text-sky-800 { color: #BAE6FD; }
+  html.wil-dark .hover\:text-slate-900:hover, html.wil-dark .hover\:text-slate-700:hover { color: #fff; }
+  html.wil-dark a.back { color: #7DD3FC; }
+  html.wil-dark .loading { color: #94A3B8; }
+  /* Surfaces */
+  html.wil-dark .bg-white { background-color: rgba(255,255,255,.06); }
+  html.wil-dark .bg-slate-50, html.wil-dark .hover\:bg-slate-50:hover { background-color: rgba(255,255,255,.05); }
+  html.wil-dark .bg-slate-100 { background-color: rgba(255,255,255,.08); }
+  html.wil-dark .bg-slate-200, html.wil-dark .hover\:bg-slate-200:hover { background-color: rgba(255,255,255,.14); }
+  html.wil-dark .bg-slate-900 { background-color: #1E1B3A; border: 1px solid rgba(255,255,255,.14); }
+  html.wil-dark a.bg-slate-900, html.wil-dark button.bg-slate-900 { background-color: #2563EB; border-color: transparent; }
+  html.wil-dark a.bg-slate-900:hover, html.wil-dark button.bg-slate-900:hover { background-color: #7C3AED; }
+  html.wil-dark .bg-blue-50, html.wil-dark .bg-sky-50 { background-color: rgba(56,189,248,.12); }
+  html.wil-dark .bg-green-50 { background-color: rgba(74,222,128,.12); }
+  html.wil-dark .bg-blue-200 { background-color: rgba(147,197,253,.25); }
+  html.wil-dark .border-slate-100, html.wil-dark .border-slate-200, html.wil-dark .border-slate-300 { border-color: rgba(255,255,255,.12); }
+  html.wil-dark .shadow-md, html.wil-dark .shadow-lg, html.wil-dark .shadow-sm { box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+  /* Champs de saisie */
+  html.wil-dark input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), html.wil-dark textarea, html.wil-dark select {
+    background-color: rgba(255,255,255,.06); color: #fff; border-color: rgba(255,255,255,.18); }
+  html.wil-dark input::placeholder, html.wil-dark textarea::placeholder { color: #64748B; }
+  html.wil-dark select option { background: #14112A; color: #fff; }
+  html.wil-dark .focus\:border-blue-500:focus { border-color: #7DD3FC; }
+  /* Composants de l'app */
+  html.wil-dark #app-topbar { background: rgba(10,8,22,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(255,255,255,.1); box-shadow: none; }
+  html.wil-dark .nav-item { color: #94A3B8; }
+  html.wil-dark .nav-item:hover { background: rgba(255,255,255,.08); }
+  html.wil-dark .nav-item.active { color: #7DD3FC; background: rgba(56,189,248,.14); }
+  html.wil-dark .history-item, html.wil-dark .idea-card, html.wil-dark .set-row, html.wil-dark .disc-card {
+    background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); color: #fff; }
+  html.wil-dark .disc-card { box-shadow: 0 10px 32px rgba(0,0,0,.45); }
+  html.wil-dark .set-row:hover { border-color: rgba(125,211,252,.6); }
+  html.wil-dark .set-row svg, html.wil-dark .set-row .set-sub { color: #94A3B8; }
+  html.wil-dark .set-sep { background: rgba(255,255,255,.12); }
+  html.wil-dark .sheet-option { border-bottom-color: rgba(255,255,255,.1); }
+  html.wil-dark #sheet-panel { background: #14112A; border: 1px solid rgba(255,255,255,.12); color: #fff; }
+  html.wil-dark #sheet-backdrop { background: rgba(0,0,0,.6) !important; }
+  html.wil-dark .row { border-bottom-color: rgba(255,255,255,.1); }
+  html.wil-dark .badge-trend { background: rgba(56,189,248,.16); color: #7DD3FC; }
+  html.wil-dark .badge-niche { background: rgba(255,255,255,.08); color: #CBD5E1; }
+  html.wil-dark .badge-starter { background: rgba(251,191,36,.16); color: #FCD34D; }
+  html.wil-dark .chip { background: rgba(56,189,248,.14); color: #7DD3FC; }
+  html.wil-dark .niche-pill.active, html.wil-dark .tab-btn.active { background: #fff; border-color: #fff; color: #0F172A; }
+  html.wil-dark .lib-cat { color: #94A3B8; }
+  html.wil-dark .lib-cat.active { color: #fff; border-bottom-color: #38BDF8; }
+  html.wil-dark .lib-action { color: #94A3B8; }
+  html.wil-dark .lib-action.on { color: #7DD3FC; }
+  html.wil-dark .copy-btn { color: #94A3B8; }
+  html.wil-dark .copy-btn:hover { color: #7DD3FC; }
+  html.wil-dark .progress-track, html.wil-dark .score-track { background: rgba(255,255,255,.14); }
+  html.wil-dark .improve-icon { background: rgba(56,189,248,.14); }
+  html.wil-dark .glow-thumb img { background: #1E1B3A; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  html.wil-dark #mute-toggle-btn { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.14); }
+  /* Bloc de paiement / forfaits (injecté par paywall.py) */
+  html.wil-dark .wilpw-ic { background: rgba(56,189,248,.14); }
+  html.wil-dark .wilpw-head h2, html.wil-dark .wilpw-plan-name { color: #fff; }
+  html.wil-dark .wilpw-head p, html.wil-dark .wilpw-note, html.wil-dark .wilpw-plan-price span { color: #94A3B8; }
+  html.wil-dark .wilpw-plan { background: rgba(255,255,255,.06); border-color: rgba(196,181,253,.3); }
+  html.wil-dark .wilpw-plan-best { border-color: #8B5CF6; box-shadow: 0 6px 24px rgba(124,58,237,.35); }
+  html.wil-dark .wilpw-plan-price { color: #7DD3FC; }
+  html.wil-dark .wilpw-plan-credits { color: #C4B5FD; }
+  html.wil-dark .wilpw-plan-save, html.wil-dark .wilpw-feats li:before { color: #4ADE80; }
+  html.wil-dark .wilpw-feats, html.wil-dark .wilpw-det { color: #CBD5E1; }
+  html.wil-dark .wilpw-det summary, html.wil-dark .wilpw-link { color: #7DD3FC; }
+  html.wil-dark .wilpw-tog button { background: transparent; border-color: rgba(255,255,255,.2); color: #CBD5E1; }
+  html.wil-dark .wilpw-tog button.on { background: #7C3AED; border-color: #7C3AED; color: #fff; }
+  html.wil-dark [style*="background:#DBEAFE"] { background: rgba(56,189,248,.16) !important; color: #7DD3FC !important; }
 """
 
 # Onboarding partagé entre "Analyser la vidéo" et "Analyser le script" :
@@ -1496,7 +1576,7 @@ _ONBOARDING_HEAD_ASSETS = """
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem('wilTheme') || 'light';
+          var mode = localStorage.getItem('wilTheme') || 'dark';
           var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('wil-dark', dark);
         } catch (e) {}
@@ -1568,7 +1648,7 @@ _ACCOUNT_REPORT_CSS = """
   .bar-fill { background: #A78BFA; height: 100%; border-radius: 999px; }
   .chip { display: inline-block; background: #2563EB; color: white; padding: 6px 14px;
           border-radius: 999px; font-size: 13px; font-weight: 600; }
-  .tag { display: inline-block; background: #EFF6FF; color: #1D4ED8; padding: 4px 12px;
+  .tag { display: inline-block; background: rgba(56,189,248,.16); color: #7DD3FC; padding: 4px 12px;
          border-radius: 999px; font-size: 12px; margin: 3px; font-weight: 500; }
   ul.bullets { padding-left: 20px; margin: 8px 0; }
   ul.bullets li { margin-bottom: 6px; line-height: 1.5; font-size: 14px; }
@@ -3924,9 +4004,9 @@ __PW_JS__
     function ringSvg(score, color) {
       const c = 263.9;
       return '<svg viewBox="0 0 100 100" width="92" height="92" style="flex-shrink:0">' +
-        '<circle cx="50" cy="50" r="42" fill="none" stroke="#E2E8F0" stroke-width="9"/>' +
+        '<circle cx="50" cy="50" r="42" fill="none" stroke="rgba(148,163,184,.3)" stroke-width="9"/>' +
         '<circle cx="50" cy="50" r="42" fill="none" stroke="' + color + '" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + c + '" stroke-dashoffset="' + (c * (1 - score / 100)).toFixed(1) + '" transform="rotate(-90 50 50)"/>' +
-        '<text x="50" y="59" text-anchor="middle" font-size="30" font-weight="800" fill="#0F172A">' + score + '</text></svg>';
+        '<text x="50" y="59" text-anchor="middle" font-size="30" font-weight="800" fill="currentColor">' + score + '</text></svg>';
     }
 
     function discoverCardHtml(idea, depth) {
@@ -4076,7 +4156,7 @@ __PW_JS__
       unlink: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M4 4l16 16"/>'
     };
 
-    function currentTheme() { try { return localStorage.getItem('wilTheme') || 'light'; } catch (e) { return 'light'; } }
+    function currentTheme() { try { return localStorage.getItem('wilTheme') || 'dark'; } catch (e) { return 'dark'; } }
     function themeLabel(mode) { return mode === 'dark' ? I18N.setAppearanceDark : (mode === 'system' ? I18N.setAppearanceSystem : I18N.setAppearanceLight); }
     function applyTheme(mode) {
       try { localStorage.setItem('wilTheme', mode); } catch (e) {}

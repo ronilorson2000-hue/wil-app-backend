@@ -36,7 +36,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import credits, errors, geo_pricing, plans, ratelimit, stats
+from app import credits, darkpage, errors, geo_pricing, plans, ratelimit, stats
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
@@ -1089,28 +1089,22 @@ async def subscribe_done(request: Request, to: str = "", n: int = 0, poll: str =
 
     lang = _page_lang(request)
     here = f"/subscribe/done?to={quote(back, safe='')}&n={n}"
-    style = (
-        "<style>body{font-family:system-ui,sans-serif;max-width:440px;margin:80px auto;padding:0 20px;text-align:center;color:#0F172A}"
-        "a{color:#2563EB}.btn{display:inline-block;margin-top:14px;padding:14px 22px;border-radius:12px;background:#2563EB;color:#fff;"
-        "font-weight:700;text-decoration:none}.btn:hover{background:#7C3AED}p{line-height:1.5;color:#475569}"
-        ".spin{width:44px;height:44px;margin:0 auto 18px;border:5px solid #DBEAFE;border-top-color:#2563EB;border-radius:50%;animation:s 0.9s linear infinite}"
-        "@keyframes s{to{transform:rotate(360deg)}}</style>"
-    )
+    style = darkpage.CSS
     head = f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wil App</title>{style}'
     if n >= 15:  # ~1 minute sans abonnement trouvé : on arrête d'attendre et on explique
         retry = f"/subscribe/done?to={quote(back, safe='')}&n=0"
         signin = f"/auth/whop/login?to={quote(retry, safe='')}"
         return HTMLResponse(
-            f"""{head}</head><body><h1 style="font-size:22px">{t(lang, "pw_not_found_title")}</h1>
+            f"""{head}</head><body><div class="wrap"><a class="brand" href="/"><img src="/static/logo-mark.png" alt="" width="34" height="34">Wil App</a><div class="card c"><h1>{t(lang, "pw_not_found_title")}</h1>
 <p>{t(lang, "pw_not_found_sub")}</p><a class="btn" href="{retry}">{t(lang, "pw_retry")}</a>
-<p><a href="{signin}">{t(lang, "pw_signin_whop")}</a></p><p><a href="{back}">{t(lang, "pw_back_app")}</a></p></body></html>"""
+<p><a href="{signin}">{t(lang, "pw_signin_whop")}</a></p><p><a href="{back}">{t(lang, "pw_back_app")}</a></p></div></div></body></html>"""
         )
     poll_url = f"/subscribe/done?poll=1&to={quote(back, safe='')}"
     fallback = f"/subscribe/done?to={quote(back, safe='')}&n=15"
     next_page = here.replace(f"&n={n}", f"&n={n + 1}")
     return HTMLResponse(
         f"""{head}<noscript><meta http-equiv="refresh" content="4;url={next_page}"></noscript></head><body>
-<div class="spin"></div><h1 style="font-size:22px">{t(lang, "pw_checking_title")}</h1><p>{t(lang, "pw_checking_sub")}</p>
+<div class="wrap"><a class="brand" href="/"><img src="/static/logo-mark.png" alt="" width="34" height="34">Wil App</a><div class="card c"><div class="spin"></div><h1>{t(lang, "pw_checking_title")}</h1><p>{t(lang, "pw_checking_sub")}</p></div></div>
 <script>
 (function () {{
   var tries = 0;

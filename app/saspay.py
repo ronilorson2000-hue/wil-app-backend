@@ -34,7 +34,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import credits, email_check, geo_pricing, paywall, plans, ratelimit
+from app import credits, darkpage, email_check, geo_pricing, paywall, plans, ratelimit
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
@@ -288,18 +288,7 @@ _TEMP_EMAIL = {
 }
 for _l, _m in _TEMP_EMAIL.items():
     _T[_l]["temp_email"] = _m
-_STYLE = (
-    "<style>body{font-family:system-ui,sans-serif;max-width:460px;margin:48px auto;padding:0 20px;color:#0F172A}"
-    "h1{font-size:22px;margin:0 0 8px}p{line-height:1.5;color:#475569}label{display:block;font-weight:600;font-size:14px;margin:14px 0 4px}"
-    "input[type=email],input[type=text],input[type=tel]{width:100%;box-sizing:border-box;padding:12px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:16px}"
-    ".opt{display:block;border:1.5px solid #C4B5FD;border-radius:12px;padding:12px 14px;margin:8px 0;cursor:pointer;font-weight:600}"
-    ".opt small{display:block;font-weight:500;color:#64748B}.opt input{margin-right:8px}"
-    ".btn{display:block;width:100%;text-align:center;margin-top:18px;padding:15px;border-radius:12px;background:#2563EB;color:#fff;border:0;"
-    "font-weight:700;font-size:17px;text-decoration:none;cursor:pointer;box-sizing:border-box}.btn:hover{background:#7C3AED}"
-    ".err{color:#DC2626;font-weight:600;font-size:14px}.note{font-size:13px}a{color:#2563EB}"
-    ".spin{width:44px;height:44px;margin:0 auto 18px;border:5px solid #DBEAFE;border-top-color:#2563EB;border-radius:50%;animation:s .9s linear infinite}"
-    "@keyframes s{to{transform:rotate(360deg)}}.c{text-align:center}</style>"
-)
+_STYLE = darkpage.CSS
 
 
 def _lang(request: Request) -> str:
@@ -308,9 +297,7 @@ def _lang(request: Request) -> str:
 
 
 def _page(lang: str, body: str, extra_head: str = "") -> HTMLResponse:
-    html = (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<meta name="robots" content="noindex"><title>Wil App</title>{_STYLE}{extra_head}</head><body>{body}</body></html>')
-    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(darkpage.shell(lang, body, extra_head), headers={"Cache-Control": "no-store"})
 
 
 def _form_page(request: Request, to: str, plan: str, error: str = "", email: str = "", name: str = "", phone: str = "", why: str = "",
