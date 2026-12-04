@@ -147,9 +147,8 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
           </button>""" for i, (title, desc) in enumerate(steps))
     panels_html = "".join(f'<div class="lp-panel {"is-on" if i == 0 else ""}" data-i="{i}">{p}</div>' for i, p in enumerate(panels))
     testimonials = "".join(_testimonial_card(tt, i) for i in list(range(1, TESTIMONIAL_TOTAL_COUNT + 1)) * 2)
-    faq_keys = [("faq_q1", "faq_a1"), ("faq_q2", "faq_a2"), ("faq_q3", "faq_a3"), ("faq_q4", "faq_a4"),
-                ("faq_q8", "faq_a8"), ("faq_q9", "faq_a9"), ("faq_q12", "faq_a12"), ("faq_q13", "faq_a13"), ("faq_q14", "faq_a14"),
-                ("faq_q10", "faq_a10"), ("faq_q11", "faq_a11"), ("faq_q6", "faq_a6"), ("faq_q7", "faq_a7"), ("faq_q5", "faq_a5")]
+    faq_keys = [("faq_q1", "faq_a1"), ("faq_q4", "faq_a4"), ("faq_q8", "faq_a8"), ("faq_q9", "faq_a9"),
+                ("faq_q10", "faq_a10"), ("faq_q13", "faq_a13"), ("faq_q5", "faq_a5")]
     faq_html = ""
     for q, a in faq_keys:
         extra = ' <a href="mailto:contact.wilapp@proton.me" class="text-sky-300 font-medium hover:text-white">contact.wilapp@proton.me</a>.' if q == "faq_q5" else ""

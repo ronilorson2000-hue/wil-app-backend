@@ -206,6 +206,15 @@ async def _create_session(amount: int, currency: str, email: str, name: str, pho
 
 
 # ----------------------------------------------------------------- textes de la page (6 langues)
+_CARD = {
+    "fr": "Un souci avec le mobile money ?", "en": "Trouble with mobile money?", "de": "Probleme mit Mobile Money?",
+    "es": "¿Problemas con el dinero móvil?", "pt": "Problemas com o dinheiro móvel?", "it": "Problemi con il mobile money?",
+}
+_CARD_LINK = {
+    "fr": "Payer par carte bancaire (en euros)", "en": "Pay by bank card (in euros)", "de": "Mit Bankkarte zahlen (in Euro)",
+    "es": "Pagar con tarjeta bancaria (en euros)", "pt": "Pagar com cartão bancário (em euros)", "it": "Paga con carta bancaria (in euro)",
+}
+
 _T = {
     "fr": dict(title="Payer par mobile money", sub="Orange Money, MTN et autres : ton compte Wil App est créé avec ton e-mail, puis tu paies sur la page sécurisée de notre partenaire.",
                email="Ton e-mail", name="Ton nom", phone="Téléphone (facultatif)", monthly="1 mois d'accès", yearly="1 an d'accès",
@@ -324,6 +333,9 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
         f'<p class="note">{escape(s["note"])}</p><p class="note">{escape(s["fees"])}</p><button class="btn" type="submit">{escape(s["go"])}</button></form>'
         f'<p><a href="{escape(to)}">{escape(s["back"])}</a></p>'
     )
+    # Moyen de secours : la carte bancaire (Whop, en euros), toujours proposée, surtout utile si le mobile money échoue.
+    card_href = f"/subscribe?to={quote(to, safe='')}&plan={plan}&level={level}"
+    body += f'<p class="note">{escape(_CARD.get(lang, _CARD["fr"]))} <a href="{escape(card_href)}">💳 {escape(_CARD_LINK.get(lang, _CARD_LINK["fr"]))}</a></p>'
     from app import login_code
     if login_code.enabled():
         body += f'<p><a href="/login/code?to={quote(to, safe="")}">✉️ {escape(login_code._T.get(lang, login_code._T["fr"])["title"])}</a></p>'
