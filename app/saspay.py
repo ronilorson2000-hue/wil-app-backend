@@ -34,7 +34,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import geo_pricing, paywall, ratelimit
+from app import email_check, geo_pricing, paywall, ratelimit
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS
 
@@ -266,6 +266,18 @@ _T = {
                late_t="Pagamento non ancora confermato", late_s="Se hai pagato, l'accesso si aprirà entro pochi minuti: riapri questa pagina.", reopen="Riapri questa pagina",
                missing="Pagamento non trovato."),
 }
+
+# Message affiché quand l'adresse e-mail est jetable (une seule définition pour les 6 langues)
+_TEMP_EMAIL = {
+    "fr": "Les adresses e-mail temporaires ne sont pas acceptées. Utilise ton adresse habituelle.",
+    "en": "Temporary e-mail addresses are not accepted. Please use your regular address.",
+    "de": "Temporäre E-Mail-Adressen werden nicht akzeptiert. Bitte verwende deine normale Adresse.",
+    "es": "No se aceptan correos temporales. Usa tu dirección habitual.",
+    "pt": "Não são aceites e-mails temporários. Use o seu endereço habitual.",
+    "it": "Gli indirizzi e-mail temporanei non sono accettati. Usa il tuo indirizzo abituale.",
+}
+for _l, _m in _TEMP_EMAIL.items():
+    _T[_l]["temp_email"] = _m
 _STYLE = (
     "<style>body{font-family:system-ui,sans-serif;max-width:460px;margin:48px auto;padding:0 20px;color:#0F172A}"
     "h1{font-size:22px;margin:0 0 8px}p{line-height:1.5;color:#475569}label{display:block;font-weight:600;font-size:14px;margin:14px 0 4px}"
@@ -351,6 +363,8 @@ async def mobile_start(request: Request):
     ratelimit.check(request, "mobile-pay", 12, window=3600)
     if not _EMAIL.match(email):
         return _form_page(request, target, plan, s["bad_email"], email, name, phone)
+    if email_check.is_disposable(email):
+        return _form_page(request, target, plan, s["temp_email"], email, name, phone)
     if len(name) < 2:
         return _form_page(request, target, plan, s["bad_name"], email, name, phone)
     tier = geo_pricing.tier_for(country)
