@@ -1391,7 +1391,6 @@ def plan_ui_labels(tt) -> dict:
         "perMonth": tt("plan_per_month"), "perYear": tt("plan_per_year"), "equiv": tt("plan_equiv"),
         "toggleMonthly": tt("plan_toggle_monthly"), "toggleYearly": tt("plan_toggle_yearly"),
         "yearlyBadge": tt("plan_yearly_badge").replace("{pct}", str(pct)),
-        "creditNote": tt("plan_credit_note").format(**plans.cost_note_values()),
         "creditsLeft": tt("plan_credits_left"), "freeLeft": tt("plan_free_left"), "change": tt("plan_change"),
     }
 
@@ -1419,7 +1418,6 @@ def ui_js(tt) -> str:
         "save": tt("pw_save"),
         "best": tt("pw_best_value"),
         "cancel": tt("pw_cancel_anytime"),
-        "geoNote": tt("pw_geo_note"),
         "plans": plan_prices(),
         "lv": plan_ui_labels(tt),
         "choose": tt("pw_choose"),
