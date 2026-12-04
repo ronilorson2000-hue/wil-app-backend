@@ -36,7 +36,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import credits, darkpage, errors, geo_pricing, plans, ratelimit, stats
+from app import credits, currency, darkpage, errors, geo_pricing, plans, ratelimit, stats
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
@@ -128,12 +128,14 @@ def plan_prices() -> dict:
     geo = geo_checkout_ready()
     tier = geo_pricing.tier_for(geo_pricing.current_country())
     mobile = _mobile_money_offered()
+    local = currency.for_country(geo_pricing.current_country()) if mobile else None  # monnaie du pays (sinon euros)
     return {
-        "levels": plans.catalog(tier),
+        "levels": plans.catalog(tier, local),
+        "currency": local or "EUR",
         "savePct": plans.yearly_discount_pct(),
         "tier": tier,  # 1 = tarif plein ; 2 à 4 = prix adapté au pays (un message l'indique au visiteur)
         "sellable": geo or mobile,
-        "mobile": mobile,  # pays en franc CFA et SasPay branché : « mobile money » d'abord, carte en dessous
+        "mobile": mobile,  # pays couverts par SasPay (franc CFA, Nigeria, Ghana, Kenya...) : « mobile money » d'abord, carte en dessous
         "mobileLogin": mobile and _mobile_login_offered(),  # connexion par code reçu par e-mail
     }
 

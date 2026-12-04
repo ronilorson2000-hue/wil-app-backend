@@ -88,15 +88,23 @@ def fmt_eur(value: float) -> str:
     return f"{text} €"
 
 
-def catalog(tier: int) -> list[dict]:
-    """Les trois forfaits payants avec leurs prix au palier du visiteur (pour l'affichage)."""
+def catalog(tier: int, cur: str | None = None) -> list[dict]:
+    """
+    Les trois forfaits payants avec leurs prix au palier du visiteur (pour l'affichage).
+    `cur` = devise locale (pays couverts par le mobile money, voir currency.py) ; sans elle, les prix sont en euros.
+    """
+    from app import currency
+
+    def show(eur: float) -> str:
+        return currency.price_label(eur, cur) if cur else fmt_eur(eur)
+
     out = []
     for level in LEVELS:
         yearly = yearly_price(level, tier)
         out.append({
             "key": level, "credits": credits_for(level),
-            "monthly": fmt_eur(monthly_price(level, tier)), "yearly": fmt_eur(yearly),
-            "yearlyPerMonth": fmt_eur(round(yearly / 12, 2)),
+            "monthly": show(monthly_price(level, tier)), "yearly": show(yearly),
+            "yearlyPerMonth": show(yearly / 12) if cur else fmt_eur(round(yearly / 12, 2)),
         })
     return out
 

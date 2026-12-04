@@ -55,7 +55,7 @@ from pydantic import BaseModel
 from app import errors, geo_pricing, login_code, monitoring, paywall, plans, ratelimit, saspay, stats, token_box
 from app.db import get_supabase
 from app.library_starter import get_starter_library
-from app import darkpage
+from app import currency, darkpage
 from app.style_guide import get_style_guide
 from app.legal import render_legal
 from app.translations import DEFAULT_LANG, LANG_FLAGS, LANG_NAMES, SUPPORTED_LANGS, niche_label, t
@@ -580,6 +580,8 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
         c_free_cta = "bg-slate-100 text-slate-800 hover:bg-slate-200"
         tog_on, tog_off, badge_on, badge_off = "border-violet-600 bg-violet-600 text-white", "border-violet-300 bg-white text-slate-600", "text-green-200", "text-green-600"
         c_note = "text-slate-500"
+    # Prix en monnaie locale (ex. « 125 945 FCFA ») : police un peu plus petite pour tenir sur une ligne dans les cartes étroites.
+    price_size = "text-2xl" if max(len(lv["yearly"]) for lv in prices["levels"]) > 9 else "text-3xl"
     names = {"discovery": tt("plan_disc_name"), "pro": tt("plan_pro_name"), "elite": tt("plan_elite_name")}
     feats = {
         "discovery": [tt(f"plan_disc_f{i}") for i in range(1, 9)],
@@ -599,7 +601,7 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
     free_card = f"""
       <div class="relative flex flex-col {c_card} {c_border} rounded-2xl p-5 pt-6">
         <h3 class="font-bold text-lg text-center {c_name}">{_esc_html(tt("plan_free_name"))}</h3>
-        <div class="text-3xl font-bold text-center {c_price} mt-2">{_esc_html(tt("plan_free_price"))}</div>
+        <div class="text-3xl font-bold text-center {c_price} mt-2">{_esc_html(currency.fmt(0, prices["currency"]) if prices["currency"] != "EUR" else tt("plan_free_price"))}</div>
         <p class="text-center text-xs font-bold text-slate-400 mt-1 mb-4">&nbsp;</p>
         <ul class="text-[13px] leading-snug {c_text} mb-5 flex-1">{li(tt("plan_free_f1"))}{li(tt("plan_free_f2"))}</ul>
         <a href="{_esc_html(return_to)}" class="block text-center px-3 py-3 rounded-xl {c_free_cta} font-bold text-sm transition">{_esc_html(tt("plan_free_cta"))}</a>
@@ -618,7 +620,7 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
       <div class="wil-plan relative flex flex-col {c_card} {border} rounded-2xl p-5 pt-6" data-m="{_esc_html(lv['monthly'])}" data-y="{_esc_html(lv['yearly'])}" data-ym="{_esc_html(lv['yearlyPerMonth'])}">
         {badge}
         <h3 class="font-bold text-lg text-center {c_name}">{_esc_html(names[key])}</h3>
-        <div class="text-3xl font-bold text-center {c_price} mt-2"><span class="wil-price">{_esc_html(lv['monthly'])}</span><span class="wil-per text-sm font-semibold {c_per}"> {_esc_html(tt("plan_per_month"))}</span></div>
+        <div class="{price_size} font-bold text-center {c_price} mt-2 whitespace-nowrap"><span class="wil-price">{_esc_html(lv['monthly'])}</span><span class="wil-per text-sm font-semibold {c_per}"> {_esc_html(tt("plan_per_month"))}</span></div>
         <p class="wil-equiv text-center text-xs font-bold text-green-600 min-h-[1rem] mt-1 mb-1">&nbsp;</p>
         <p class="text-center text-sm font-extrabold {c_credit} mb-4">{_esc_html(credits_line)}</p>
         <ul class="text-[13px] leading-snug {c_text} mb-5 flex-1">{items}</ul>

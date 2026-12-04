@@ -1,11 +1,12 @@
 """
-Second moyen de paiement : mobile money via SasPay (Afrique de l'Ouest et du Centre, zones franc CFA).
+Moyen de paiement par défaut en Afrique : mobile money via SasPay (18 pays : zones franc CFA, Nigeria, Ghana, Kenya, etc. ;
+liste et devises dans app/currency.py). La carte bancaire (Whop, en euros) reste proposée en dessous.
 
 Fonctionnement (en bref) :
   1. Le visiteur choisit « Payer par mobile money », saisit son e-mail et son nom : son compte Wil App est créé à ce
      moment-là (identifiant dérivé de l'e-mail), comme Whop le fait à son paiement.
-  2. Le serveur crée une session de paiement SasPay au prix du pays (en euros, converti en FCFA au taux fixe
-     1 € = 655,957 FCFA) et envoie le client sur la page de paiement SasPay.
+  2. Le serveur crée une session de paiement SasPay au prix du pays, dans la monnaie du pays (euros convertis par
+     app/currency.py : FCFA au taux fixe, autres devises au taux du jour) et envoie le client sur la page de paiement SasPay.
   3. De retour, le serveur interroge SasPay avec sa clé secrète (jamais de confiance dans l'adresse de retour) ; si c'est
      payé, l'accès est ouvert pour 30 jours ou 1 an (pas de prélèvement automatique : le client repaie quand il veut)
      et le client est connecté. Le webhook SasPay sert de filet : il relit les paiements en attente.
@@ -34,16 +35,13 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import credits, darkpage, email_check, geo_pricing, paywall, plans, ratelimit
+from app import credits, currency, darkpage, email_check, geo_pricing, paywall, plans, ratelimit
 from app.db import get_supabase
 from app.translations import DEFAULT_LANG, SUPPORTED_LANGS, t
 
 router = APIRouter()
 
 UID_PREFIX = "sp_"
-FCFA_PER_EUR = 655.957  # taux fixe officiel (le franc CFA est lié à l'euro)
-_XOF = {"BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"}   # Afrique de l'Ouest
-_XAF = {"CM", "CF", "TD", "CG", "GQ", "GA"}               # Afrique centrale
 _PLAN_DAYS = {"monthly": 30, "yearly": 365}
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
 _PAID = {"SUCCESS", "SUCCEEDED", "PAID", "COMPLETED", "CONFIRMED"}
@@ -69,12 +67,11 @@ def enabled() -> bool:
 
 
 def currency_for(country: str) -> str | None:
-    country = (country or "").upper()
-    return "XOF" if country in _XOF else "XAF" if country in _XAF else None
+    return currency.for_country(country)
 
 
 def available_for(country: str) -> bool:
-    """Le choix « mobile money » n'est proposé qu'aux visiteurs des pays en franc CFA, et seulement si SasPay est branché."""
+    """Le « mobile money » est le moyen par défaut des visiteurs des pays couverts par SasPay, si SasPay est branché."""
     return enabled() and currency_for(country) is not None
 
 
@@ -82,14 +79,9 @@ def uid_for(email: str) -> str:
     return UID_PREFIX + hashlib.sha256(email.strip().lower().encode()).hexdigest()[:24]
 
 
-def price_fcfa(level: str, tier: int, plan: str) -> int:
-    """Prix du forfait dans le pays en FCFA : euros × taux fixe, arrondi au multiple de 5 supérieur."""
-    eur = plans.amount(level, tier, plan)
-    return int(math.ceil(eur * FCFA_PER_EUR / 5.0) * 5)
-
-
-def _fmt(n: int) -> str:
-    return f"{n:,}".replace(",", " ")
+def price_local(level: str, tier: int, plan: str, cur: str) -> int:
+    """Prix du forfait dans le pays, dans sa monnaie (voir app/currency.py pour le taux et l'arrondi)."""
+    return currency.local_amount(plans.amount(level, tier, plan), cur)
 
 
 # ----------------------------------------------------------------- accès (lu par paywall.membership_status)
@@ -310,7 +302,7 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
     tier = geo_pricing.tier_for(country)
     auth = paywall.read_auth(request)
     email = email or (auth.get("email") if auth and str(auth.get("uid", "")).startswith(UID_PREFIX) else "") or ""
-    cur_label = "FCFA"
+    cur = currency_for(country) or "XOF"
 
     level = plans.clean_level(level)
     level_name = t(lang, {"discovery": "plan_disc_name", "pro": "plan_pro_name", "elite": "plan_elite_name"}[level])
@@ -318,7 +310,7 @@ def _form_page(request: Request, to: str, plan: str, error: str = "", email: str
     def option(value: str, label: str) -> str:
         eur = plans.amount(level, tier, value)
         checked = " checked" if plan == value else ""
-        return (f'<label class="opt"><input type="radio" name="plan" value="{value}"{checked}>{escape(label)} — {_fmt(price_fcfa(level, tier, value))} {cur_label}'
+        return (f'<label class="opt"><input type="radio" name="plan" value="{value}"{checked}>{escape(label)} — {escape(currency.fmt(price_local(level, tier, value, cur), cur))}'
                 f'<small>≈ {plans.fmt_eur(eur)}</small></label>')
 
     err = f'<p class="err">{escape(error)}</p>' if error else ""
@@ -370,12 +362,13 @@ async def mobile_start(request: Request):
     if len(name) < 2:
         return _form_page(request, target, plan, s["bad_name"], email, name, phone, level=level)
     tier = geo_pricing.tier_for(country)
-    amount = price_fcfa(level, tier, plan)
+    cur = currency_for(country) or "XOF"
+    amount = price_local(level, tier, plan, cur)
     ref = secrets.token_urlsafe(16)
     uid = uid_for(email)
     return_url = f"{paywall._site_url()}/subscribe/mobile/done?r={ref}&to={quote(target, safe='')}"
     session_id, url, why = await _create_session(
-        amount, currency_for(country) or "XOF", email, name, phone, country, return_url,
+        amount, cur, email, name, phone, country, return_url,
         {"wil_uid": uid, "wil_plan": plan, "wil_level": level, "wil_ref": ref, "wil_tier": str(tier)},
     )
     if not session_id:
@@ -385,7 +378,7 @@ async def mobile_start(request: Request):
     try:
         await asyncio.to_thread(lambda: sb.table("mobile_payments").insert({
             "session_id": session_id, "ref": ref, "uid": uid, "email": email, "plan": f"{level}:{plan}",
-            "amount": amount, "currency": currency_for(country) or "XOF", "status": "pending",
+            "amount": amount, "currency": cur, "status": "pending",
         }).execute())
     except Exception as exc:
         print(f"[saspay] enregistrement du paiement impossible : {str(exc)[:160]}")
