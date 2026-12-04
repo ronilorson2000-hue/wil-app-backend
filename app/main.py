@@ -635,7 +635,8 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">{cards}
         </div>
-        <p class="text-center text-xs {c_note} mt-6">{_esc_html(tt("pw_cancel_anytime"))}</p>
+        <p class="text-center text-sm font-medium {"text-slate-300" if dark else "text-slate-600"} mt-6">{_esc_html(tt("plan_pay_methods"))}</p>
+        <p class="text-center text-xs {c_note} mt-2">{_esc_html(tt("pw_cancel_anytime"))}</p>
       </div>
       <script>
       (function () {{

@@ -1318,7 +1318,7 @@ function wilPwActions(returnPath) {
   const toggle = '<div class="wilpw-tog"><button type="button" class="on" data-p="monthly" onclick="wilPwSet(this,\'monthly\')">' + esc(T.toggleMonthly) + '</button>' +
     '<button type="button" data-p="yearly" onclick="wilPwSet(this,\'yearly\')">' + esc(T.toggleYearly) + ' ' + esc(T.yearlyBadge) + '</button></div>';
   return '<div class="wilpw-wrap">' + toggle + '<div class="wilpw-plans">' + cards + '</div></div>' +
-    (P.mobile ? '<p class="wilpw-note">📱 ' + esc(WIL_PW.mobileLabel) + '</p>' : '') +
+    '<p class="wilpw-note">' + esc(WIL_PW.payMethods) + '</p>' +
     '<p class="wilpw-note">' + esc(WIL_PW.cancel) + '</p>' +
     (P.mobileLogin ? '<a class="wilpw-link" href="' + esc('/login/code?to=' + encodeURIComponent(returnPath)) + '">✉️ ' + esc(WIL_PW.mobileLoginLabel) + '</a>' : '') + have;
 }
@@ -1418,6 +1418,7 @@ def ui_js(tt) -> str:
         "save": tt("pw_save"),
         "best": tt("pw_best_value"),
         "cancel": tt("pw_cancel_anytime"),
+        "payMethods": tt("plan_pay_methods"),
         "plans": plan_prices(),
         "lv": plan_ui_labels(tt),
         "choose": tt("pw_choose"),
