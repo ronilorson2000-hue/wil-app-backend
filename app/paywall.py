@@ -430,6 +430,19 @@ async def gate_analysis(request: Request, kind: str, ent: dict) -> None:
         check_free_analysis(request, kind, False)
 
 
+async def require_feature(request: Request, feature: str) -> dict:
+    """
+    Fonctionnalité réservée à un forfait (ex. scripts, Bibliothèque : Pro et Élite) : abonnement actif ET forfait suffisant.
+    Les accès illimités (application mobile gratuite, paywall pas encore activé) passent toujours.
+    """
+    ent = await get_entitlement(request)
+    if ent.get("unlimited"):
+        return ent
+    if not ent["subscribed"] or not plans.allows(ent.get("level"), feature):
+        raise HTTPException(status_code=402, detail="Abonnement requis pour cette fonctionnalité.")
+    return ent
+
+
 async def require_subscription(request: Request) -> dict:
     ent = await get_entitlement(request)
     if not ent["subscribed"]:
@@ -1377,8 +1390,8 @@ function wilLoadUnlocked(id) {
 
 def plan_ui_labels(tt) -> dict:
     """Textes des forfaits pour le sélecteur (noms, avantages, bascule mensuel / annuel)."""
-    disc = [tt(f"plan_disc_f{i}") for i in range(1, 9)]
-    pro = [tt(f"plan_pro_f{i}") for i in range(1, 4)]
+    disc = [tt(f"plan_disc_f{i}") for i in range(1, 4)]
+    pro = [tt(f"plan_pro_f{i}") for i in range(1, 7)]
     elite = [tt(f"plan_elite_f{i}") for i in range(1, 5)]
     pct = plans.yearly_discount_pct()
     return {

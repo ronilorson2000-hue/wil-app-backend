@@ -82,8 +82,8 @@ def _feature_cards(tt) -> str:
         ("video", tt("services_2_title"), tt("services_2_desc")),
         ("script", tt("services_3_title"), tt("services_3_desc")),
         ("ideas", tt("services_4_title"), tt("services_4_desc")),
-        ("hash", tt("plan_disc_f5"), ""),
-        ("library", tt("plan_disc_f8"), ""),
+        ("hash", tt("plan_disc_f2"), ""),
+        ("library", tt("plan_pro_f5"), ""),
     ]
     out = []
     for i, (ic, title, desc) in enumerate(items):

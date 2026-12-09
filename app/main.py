@@ -584,8 +584,8 @@ def _pricing_cards_html(tt, return_to: str = "/app", dark: bool = False) -> str:
     price_size = "text-2xl" if max(len(lv["yearly"]) for lv in prices["levels"]) > 9 else "text-3xl"
     names = {"discovery": tt("plan_disc_name"), "pro": tt("plan_pro_name"), "elite": tt("plan_elite_name")}
     feats = {
-        "discovery": [tt(f"plan_disc_f{i}") for i in range(1, 9)],
-        "pro": [tt("plan_includes_disc")] + [tt(f"plan_pro_f{i}") for i in range(1, 4)],
+        "discovery": [tt(f"plan_disc_f{i}") for i in range(1, 4)],
+        "pro": [tt("plan_includes_disc")] + [tt(f"plan_pro_f{i}") for i in range(1, 7)],
         "elite": [tt("plan_includes_pro")] + [tt(f"plan_elite_f{i}") for i in range(1, 5)],
     }
 
@@ -3588,7 +3588,9 @@ async def tool_write_script_page(request: Request):
     """
     lang = _detect_ui_lang(request)
     tt = lambda key: t(lang, key)  # noqa: E731
-    if not (await paywall.get_entitlement(request))["subscribed"]:
+    try:
+        await paywall.require_feature(request, "script")
+    except HTTPException:
         return HTMLResponse(_locked_feature_page(tt, lang, "script", "/tools/write-script"))
 
     niche_buttons = "".join(
@@ -3639,7 +3641,9 @@ async def tool_trending_ideas_page(request: Request, niche_category: str = "", l
     """
     ui_lang = _detect_ui_lang(request)
     tt = lambda key: t(ui_lang, key)  # noqa: E731
-    if not (await paywall.get_entitlement(request))["subscribed"]:
+    try:
+        await paywall.require_feature(request, "trending")
+    except HTTPException:
         return HTMLResponse(_locked_feature_page(tt, ui_lang, "home", "/tools/trending-ideas"))
     return f"""
     <html lang="{ui_lang}">
@@ -3972,9 +3976,12 @@ __PW_JS__
       return '<div class="history-item">' + body + '</div>';
     }
 
+    // L'historique est une fonctionnalité du plan Pro (et Élite) ; tant que l'état n'est pas chargé (ME vide), on l'affiche.
+    function historyLocked() { return !!(ME && ME.paywall && ME.level !== 'pro' && ME.level !== 'elite'); }
     function renderHistory() {
       const history = readJson('wilHistory', []);
       const home = document.getElementById('home-history');
+      if (historyLocked()) { home.innerHTML = '<p class="text-sm text-slate-500">🔒 ' + esc(I18N.historyLocked) + '</p>'; return; }
       home.innerHTML = history.length
         ? history.slice(0, 3).map(historyItemHtml).join('')
         : '<p class="text-sm text-slate-500">' + esc(I18N.historyEmpty) + '</p>';
@@ -4440,6 +4447,7 @@ __PW_JS__
       if (libCat === 'history') {
         const history = readJson('wilHistory', []);
         libItems = [];
+        if (historyLocked()) { content.innerHTML = wilNoticeHtml(WIL_PW.featTitle, I18N.historyLocked, '/app#library'); return; }
         content.innerHTML = history.length
           ? history.map(historyItemHtml).join('')
           : emptyState('🗂️', I18N.libraryEmptyTitle, I18N.libraryEmptyDesc);
@@ -4528,6 +4536,8 @@ __PW_JS__
         });
       }
       renderProfile();
+      renderHistory();
+      if (libCat === 'history') renderLibrary();
     }
     fetch('/api/me').then(function (r) { return r.json(); }).then(applyMe).catch(function () {});
 
@@ -4559,6 +4569,7 @@ def app_shell_page(request: Request):
         "script": tt("app_tool_script_title"),
         "scoreSuffix": tt("app_score_suffix"),
         "historyEmpty": tt("app_history_empty"),
+        "historyLocked": tt("plan_history_locked"),
         "libraryEmptyTitle": tt("app_library_empty_title"),
         "libraryEmptyDesc": tt("app_library_empty_desc"),
         "discoverNoNiche": tt("app_discover_no_niche"),
@@ -5342,7 +5353,7 @@ async def trending_ideas(request: Request, niche_category: str, lang: str = "fr"
     tendance" dans l'app), avec le même système de cache 24h par
     catégorie+langue pour limiter le coût.
     """
-    await paywall.require_subscription(request)
+    await paywall.require_feature(request, "trending")
     ratelimit.check(request, "content", 120)
     if niche_category not in NICHE_CATEGORIES:
         niche_category = "Autre"
@@ -5549,7 +5560,7 @@ async def library(request: Request, niche_category: str, lang: str = DEFAULT_LAN
     vidéos des utilisateurs ne servent PAS à l'alimenter (pas de
     consentement recueilli pour le moment).
     """
-    await paywall.require_subscription(request)
+    await paywall.require_feature(request, "library")
     ratelimit.check(request, "content", 120)
     if niche_category not in NICHE_CATEGORIES:
         raise HTTPException(status_code=422, detail="Niche inconnue.")
@@ -5708,7 +5719,7 @@ async def discover(request: Request, niche_category: str, lang: str = DEFAULT_LA
     web échoue, des idées de départ SANS score sont renvoyées ("source":
     "starter") : on n'invente jamais un score.
     """
-    await paywall.require_subscription(request)
+    await paywall.require_feature(request, "discover")
     ratelimit.check(request, "content", 120)
     if niche_category not in NICHE_CATEGORIES:
         raise HTTPException(status_code=422, detail="Niche inconnue.")
@@ -8164,6 +8175,7 @@ async def write_script(
     ce qu'on montre, texte à l'écran), texte complet à lire, description, hashtags et conseils de tournage.
     L'onglet « Script » sert maintenant à écrire (l'analyse d'une vidéo existe déjà à part).
     """
+    await paywall.require_feature(request, "script")
     entitlement = await paywall.require_credits(request, "script")
     await _guard_ai(request)
     topic = _clean_text(topic, MAX_SCRIPT_TOPIC_CHARS)
@@ -8301,6 +8313,7 @@ async def improve_script(request: Request, report_id: str, ui_lang: str = DEFAUL
     par le rapport, avec à peu près la même longueur que l'original. Le rapport complet est relu côté serveur (jamais
     envoyé par le navigateur) : abonnés uniquement.
     """
+    await paywall.require_feature(request, "improve")
     entitlement = await paywall.require_credits(request, "improve")
     await _guard_ai(request)
     stored = await asyncio.to_thread(paywall.load_analysis, report_id)
