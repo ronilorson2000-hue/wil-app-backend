@@ -94,6 +94,13 @@ def _feature_cards(tt) -> str:
                 inner = ('<video class="w-full h-full object-cover" style="object-position:50% 20%" src="/static/video-demo.mp4" '
                          'poster="/static/video-demo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>')
             media = f'<div class="lp-scan relative aspect-[4/5] overflow-hidden bg-black">{inner}<span class="lp-laser" aria-hidden="true"></span></div>'
+        elif ic == "script":  # texte de présentation de la formation, écrit au fur et à mesure par un stylo (voir le script en bas de page)
+            pitch = _html.escape(tt("lp_script_pitch"), quote=True)
+            media = (f'<div class="relative aspect-[4/5] overflow-hidden" style="background:linear-gradient(160deg,rgba(99,102,241,.22),rgba(14,11,28,.95) 70%)">'
+                     f'<p id="lp-pen-text" data-full="{pitch}" class="absolute inset-0 p-4 text-[11px] sm:text-[12px] leading-relaxed text-slate-100 overflow-hidden">'
+                     f'<span class="lp-pen-out">{pitch}</span>'
+                     f'<svg id="lp-pen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lp-pen" aria-hidden="true">'
+                     f'<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></p></div>')
         else:
             media = f'''<div class="relative h-44 flex items-center justify-center" style="background:radial-gradient(circle at 50% 40%,rgba(99,102,241,.35),rgba(14,11,28,0) 70%)">
             <div class="absolute inset-x-6 bottom-5 opacity-60">{_bars(80, 55)}</div>
@@ -224,6 +231,9 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
           .lp-laser::before {{ content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 46px; background: linear-gradient(to top, rgba(56,189,248,.22), transparent); }}
           @keyframes lpScan {{ from {{ top: 0; }} to {{ top: calc(100% - 2px); }} }}
           @media (prefers-reduced-motion: reduce) {{ .lp-laser {{ animation: none; display: none; }} }}
+          .lp-pen {{ display: inline-block; width: 17px; height: 17px; vertical-align: -3px; margin-left: 2px; transform: rotate(-6deg); filter: drop-shadow(0 0 4px rgba(56,189,248,.7)); }}
+          .lp-pen.is-writing {{ animation: lpWrite .32s ease-in-out infinite alternate; }}
+          @keyframes lpWrite {{ from {{ transform: translate(0, 1px) rotate(-10deg); }} to {{ transform: translate(2px, -2px) rotate(-2deg); }} }}
           @keyframes lpIn {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
           .lp-pill {{ background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }}
         </style>
@@ -398,6 +408,35 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
             t.scrollBy({{ left: dir * ((c ? c.offsetWidth : 300) + 16), behavior: 'smooth' }});
           }};
 
+          // « Rédaction de script » : le texte de la formation s'écrit au fur et à mesure, avec un stylo, en boucle
+          (function () {{
+            var box = document.getElementById('lp-pen-text');
+            if (!box) return;
+            var out = box.querySelector('.lp-pen-out'), pen = document.getElementById('lp-pen');
+            var full = box.getAttribute('data-full') || '';
+            if (!full || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;  // texte complet, sans animation
+            var i = 0, timer = null, visible = false;
+            function step() {{
+              timer = null;
+              if (!visible) return;
+              if (i <= full.length) {{
+                out.textContent = full.slice(0, i); i++;
+                pen.classList.add('is-writing');
+                timer = setTimeout(step, 12 + Math.random() * 22);
+              }} else {{
+                pen.classList.remove('is-writing');
+                timer = setTimeout(function () {{ i = 0; step(); }}, 3800);
+              }}
+            }}
+            out.textContent = '';
+            if ('IntersectionObserver' in window) {{
+              new IntersectionObserver(function (es) {{
+                visible = es[0].isIntersecting;
+                if (visible && !timer) step();
+              }}, {{ threshold: 0.3 }}).observe(box);
+            }} else {{ visible = true; step(); }}
+          }})();
+
           // Comment ça marche : étape cliquable + défilement automatique doux
           (function () {{
             var steps = document.querySelectorAll('.lp-step'), panels = document.querySelectorAll('.lp-panel');
@@ -444,6 +483,7 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
 # ----------------------------------------------------------------- textes (6 langues), fusionnés dans translations.py
 TEXTS: dict[str, dict[str, str]] = {
     "fr": {
+        "lp_script_pitch": "Tu veux créer des vidéos d'histoires virales capables de faire des millions de vues sur TikTok, YouTube, Facebook et Instagram. Mais tu ne sais pas par où commencer ? C'est fini. Avec la formation complète de tiktok kache, tu vas apprendre étape par étape à écrire des scripts de vidéos captivants et émotionnels, créer une voix-off réaliste et engageante, à animer et à monter rapidement. Et ce n'est pas tout. Dans cette formation, tu vas apprendre aussi à créer un compte TikTok et une chaîne YouTube monétisée pour rapidement publier tes contenus afin d'atteindre vite la monétisation. En bonus,",
         "lp_cta_try": "Essayer gratuitement",
         "lp_features_title": "Tout ce qu'il te faut pour créer des vidéos TikTok qui marchent",
         "lp_cta_title": "Prêt à faire décoller ton compte TikTok ?",
@@ -456,6 +496,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Scène",
     },
     "en": {
+        "lp_script_pitch": "Do you want to create viral story videos that can reach millions of views on TikTok, YouTube, Facebook and Instagram? But you don't know where to start? That's over. With the complete tiktok kache training, you'll learn step by step how to write captivating, emotional video scripts, create a realistic and engaging voice-over, and animate and edit quickly. And that's not all. In this training, you'll also learn how to create a TikTok account and a monetized YouTube channel so you can publish your content fast and reach monetization quickly. As a bonus,",
         "lp_cta_try": "Try it for free",
         "lp_features_title": "Everything you need to create TikTok videos that work",
         "lp_cta_title": "Ready to grow your TikTok account?",
@@ -468,6 +509,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Scene",
     },
     "de": {
+        "lp_script_pitch": "Du willst virale Story-Videos erstellen, die auf TikTok, YouTube, Facebook und Instagram Millionen von Aufrufen erreichen können? Aber du weißt nicht, wo du anfangen sollst? Das ist vorbei. Mit der kompletten tiktok-kache-Schulung lernst du Schritt für Schritt, fesselnde und emotionale Videoskripte zu schreiben, eine realistische und ansprechende Voice-over zu erstellen und schnell zu animieren und zu schneiden. Und das ist noch nicht alles. In dieser Schulung lernst du auch, ein TikTok-Konto und einen monetarisierten YouTube-Kanal zu erstellen, um deine Inhalte schnell zu veröffentlichen und rasch die Monetarisierung zu erreichen. Als Bonus,",
         "lp_cta_try": "Kostenlos testen",
         "lp_features_title": "Alles, was du brauchst, um TikTok-Videos zu erstellen, die funktionieren",
         "lp_cta_title": "Bereit, dein TikTok-Konto wachsen zu lassen?",
@@ -480,6 +522,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Szene",
     },
     "es": {
+        "lp_script_pitch": "¿Quieres crear vídeos de historias virales capaces de conseguir millones de visualizaciones en TikTok, YouTube, Facebook e Instagram? Pero no sabes por dónde empezar. Se acabó. Con la formación completa de tiktok kache, aprenderás paso a paso a escribir guiones de vídeo cautivadores y emocionales, a crear una voz en off realista y atractiva, y a animar y editar rápidamente. Y eso no es todo. En esta formación también aprenderás a crear una cuenta de TikTok y un canal de YouTube monetizado para publicar tus contenidos rápidamente y alcanzar pronto la monetización. Como extra,",
         "lp_cta_try": "Probar gratis",
         "lp_features_title": "Todo lo que necesitas para crear vídeos de TikTok que funcionan",
         "lp_cta_title": "¿Listo para hacer crecer tu cuenta de TikTok?",
@@ -492,6 +535,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Escena",
     },
     "pt": {
+        "lp_script_pitch": "Queres criar vídeos de histórias virais capazes de atingir milhões de visualizações no TikTok, YouTube, Facebook e Instagram? Mas não sabes por onde começar? Acabou. Com a formação completa do tiktok kache, vais aprender passo a passo a escrever roteiros de vídeo cativantes e emocionais, a criar uma voz off realista e envolvente, e a animar e editar rapidamente. E não é tudo. Nesta formação, vais aprender também a criar uma conta de TikTok e um canal de YouTube monetizado para publicar os teus conteúdos depressa e chegar rapidamente à monetização. Como bónus,",
         "lp_cta_try": "Experimentar grátis",
         "lp_features_title": "Tudo o que precisas para criar vídeos de TikTok que funcionam",
         "lp_cta_title": "Pronto para fazer a tua conta de TikTok crescer?",
@@ -504,6 +548,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Cena",
     },
     "it": {
+        "lp_script_pitch": "Vuoi creare video di storie virali capaci di raggiungere milioni di visualizzazioni su TikTok, YouTube, Facebook e Instagram? Ma non sai da dove iniziare? Basta. Con la formazione completa di tiktok kache imparerai passo dopo passo a scrivere script video avvincenti ed emozionanti, a creare una voce fuori campo realistica e coinvolgente, e ad animare e montare rapidamente. E non è tutto. In questa formazione imparerai anche a creare un account TikTok e un canale YouTube monetizzato per pubblicare i tuoi contenuti velocemente e raggiungere presto la monetizzazione. Come bonus,",
         "lp_cta_try": "Prova gratis",
         "lp_features_title": "Tutto ciò che serve per creare video TikTok che funzionano",
         "lp_cta_title": "Pronto a far crescere il tuo account TikTok?",
