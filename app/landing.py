@@ -104,7 +104,7 @@ def _feature_cards(tt) -> str:
           {media}
           <div class="p-5 flex-1">
             <h3 class="font-bold text-base text-sky-300 mb-1.5">{_html.escape(title)}</h3>
-            {f'<p class="text-sm text-slate-300 leading-relaxed">{_html.escape(desc)}</p>' if desc else ''}
+            {f'<p class="text-[9.8px] text-slate-300 leading-relaxed">{_html.escape(desc)}</p>' if desc else ''}
           </div>
         </div>""")
     return "".join(out)
