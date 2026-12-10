@@ -251,8 +251,8 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
         <div class="relative overflow-hidden" style="background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(37,99,235,.35) 0%, rgba(76,29,149,.25) 40%, #07060F 75%);">
           <canvas id="hero-3d" class="absolute inset-0 w-full h-full" aria-hidden="true"></canvas>
           <header class="relative z-10 max-w-4xl mx-auto text-center px-6 pt-32 sm:pt-40 pb-12 sm:pb-16">
-            <div class="lp-pill inline-block px-4 py-1.5 rounded-full text-sky-200 text-xs font-semibold mb-6">{tt("hero_badge")}</div>
-            <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.08] mb-5">
+            <div class="lp-pill inline-block px-3 sm:px-4 py-1.5 rounded-full text-sky-200 text-[11px] sm:text-xs font-semibold mb-5 sm:mb-6">{tt("hero_badge")}</div>
+            <h1 class="text-[1.65rem] sm:text-6xl font-extrabold tracking-tight leading-[1.12] sm:leading-[1.08] mb-4 sm:mb-5">
               {tt("hero_title_1")}<span class="bg-gradient-to-r from-sky-400 to-blue-500 bg-clip-text text-transparent" style="padding-right:.1em">{tt("hero_title_2")}</span>
             </h1>
             <p class="text-sm sm:text-lg text-slate-300 mb-9 leading-relaxed max-w-2xl mx-auto">{tt("hero_subtitle")}</p>
