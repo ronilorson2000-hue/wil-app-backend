@@ -87,12 +87,17 @@ def _feature_cards(tt) -> str:
     ]
     out = []
     for i, (ic, title, desc) in enumerate(items):
-        out.append(f"""
-        <div class="lp-feat snap-start shrink-0 w-[78%] sm:w-[320px] rounded-2xl border border-white/10 bg-white/[0.04] overflow-hidden flex flex-col">
-          <div class="relative h-44 flex items-center justify-center" style="background:radial-gradient(circle at 50% 40%,rgba(99,102,241,.35),rgba(14,11,28,0) 70%)">
+        if ic == "account":  # courte vidéo de démonstration à la place de l'icône (muette, en boucle)
+            media = ('<div class="relative h-44 overflow-hidden bg-black"><video class="w-full h-full object-cover" style="object-position:50% 12%" '
+                     'src="/static/account-demo.mp4" poster="/static/account-demo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video></div>')
+        else:
+            media = f'''<div class="relative h-44 flex items-center justify-center" style="background:radial-gradient(circle at 50% 40%,rgba(99,102,241,.35),rgba(14,11,28,0) 70%)">
             <div class="absolute inset-x-6 bottom-5 opacity-60">{_bars(80, 55)}</div>
             <div class="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-violet-900/40">{_icon(ic, "w-8 h-8")}</div>
-          </div>
+          </div>'''
+        out.append(f"""
+        <div class="lp-feat snap-start shrink-0 w-[78%] sm:w-[320px] rounded-2xl border border-white/10 bg-white/[0.04] overflow-hidden flex flex-col">
+          {media}
           <div class="p-5 flex-1">
             <h3 class="font-bold text-base text-sky-300 mb-1.5">{_html.escape(title)}</h3>
             {f'<p class="text-sm text-slate-300 leading-relaxed">{_html.escape(desc)}</p>' if desc else ''}
