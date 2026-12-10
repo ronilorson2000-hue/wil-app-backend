@@ -91,9 +91,9 @@ def _feature_cards(tt) -> str:
             if ic == "account":
                 inner = '<img class="w-full h-full object-cover" src="/static/account-profile.jpg" alt="" loading="lazy">'
             else:
-                inner = ('<video class="w-full h-full object-cover" style="object-position:50% 12%" src="/static/video-demo.mp4" '
+                inner = ('<video class="w-full h-full object-cover" style="object-position:50% 20%" src="/static/video-demo.mp4" '
                          'poster="/static/video-demo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>')
-            media = f'<div class="lp-scan relative h-44 overflow-hidden bg-black">{inner}<span class="lp-laser" aria-hidden="true"></span></div>'
+            media = f'<div class="lp-scan relative aspect-[4/5] overflow-hidden bg-black">{inner}<span class="lp-laser" aria-hidden="true"></span></div>'
         else:
             media = f'''<div class="relative h-44 flex items-center justify-center" style="background:radial-gradient(circle at 50% 40%,rgba(99,102,241,.35),rgba(14,11,28,0) 70%)">
             <div class="absolute inset-x-6 bottom-5 opacity-60">{_bars(80, 55)}</div>
@@ -104,7 +104,7 @@ def _feature_cards(tt) -> str:
           {media}
           <div class="p-5 flex-1">
             <h3 class="font-bold text-base text-sky-300 mb-1.5">{_html.escape(title)}</h3>
-            {f'<p class="text-[9.8px] text-slate-300 leading-relaxed">{_html.escape(desc)}</p>' if desc else ''}
+            {f'<p class="text-[9.8px] text-slate-300 leading-relaxed">{_html.escape(desc)}</p>' if desc and ic not in ("account", "video") else ''}
           </div>
         </div>""")
     return "".join(out)
