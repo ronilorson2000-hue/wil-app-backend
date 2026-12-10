@@ -96,8 +96,9 @@ def _feature_cards(tt) -> str:
             media = f'<div class="lp-scan relative aspect-[4/5] overflow-hidden bg-black">{inner}<span class="lp-laser" aria-hidden="true"></span></div>'
         elif ic == "script":  # texte de présentation de la formation, écrit au fur et à mesure par un stylo (voir le script en bas de page)
             pitch = _html.escape(tt("lp_script_pitch"), quote=True)
-            media = (f'<div class="relative aspect-[4/5] overflow-hidden" style="background:linear-gradient(160deg,rgba(99,102,241,.22),rgba(14,11,28,.95) 70%)">'
-                     f'<p id="lp-pen-text" data-full="{pitch}" class="absolute inset-0 p-4 text-[11px] sm:text-[12px] leading-relaxed text-slate-100 overflow-hidden">'
+            media = (f'<div class="relative aspect-[4/5]" style="background:linear-gradient(160deg,rgba(99,102,241,.22),rgba(14,11,28,.95) 70%)">'
+                     f'<p class="invisible p-4 text-[11px] sm:text-[12px] leading-relaxed" aria-hidden="true">{pitch}</p>'
+                     f'<p id="lp-pen-text" data-full="{pitch}" class="absolute inset-0 p-4 text-[11px] sm:text-[12px] leading-relaxed text-slate-100">'
                      f'<span class="lp-pen-out">{pitch}</span>'
                      f'<svg id="lp-pen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lp-pen" aria-hidden="true">'
                      f'<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></p></div>')
@@ -483,7 +484,7 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
 # ----------------------------------------------------------------- textes (6 langues), fusionnés dans translations.py
 TEXTS: dict[str, dict[str, str]] = {
     "fr": {
-        "lp_script_pitch": "Tu veux créer des vidéos d'histoires virales capables de faire des millions de vues sur TikTok, YouTube, Facebook et Instagram. Mais tu ne sais pas par où commencer ? C'est fini. Avec la formation complète de tiktok kache, tu vas apprendre étape par étape à écrire des scripts de vidéos captivants et émotionnels, créer une voix-off réaliste et engageante, à animer et à monter rapidement. Et ce n'est pas tout. Dans cette formation, tu vas apprendre aussi à créer un compte TikTok et une chaîne YouTube monétisée pour rapidement publier tes contenus afin d'atteindre vite la monétisation. En bonus,",
+        "lp_script_pitch": "Tu veux créer des vidéos d'histoires virales capables de faire des millions de vues sur TikTok, YouTube, Facebook et Instagram. Mais tu ne sais pas par où commencer ? C'est fini. Avec la formation complète de tiktok kache, tu vas apprendre étape par étape à écrire des scripts de vidéos captivants et émotionnels, créer une voix-off réaliste et engageante, à animer et à monter rapidement. Et ce n'est pas tout. Dans cette formation, tu vas apprendre aussi à créer un compte TikTok et une chaîne YouTube monétisée pour rapidement publier tes contenus afin d'atteindre vite la monétisation. En bonus, avec Wil App, tu analyses ton compte et tes vidéos, et l'IA écrit tes scripts pour que chaque histoire décolle. Lance-toi dès aujourd'hui.",
         "lp_cta_try": "Essayer gratuitement",
         "lp_features_title": "Tout ce qu'il te faut pour créer des vidéos TikTok qui marchent",
         "lp_cta_title": "Prêt à faire décoller ton compte TikTok ?",
@@ -496,7 +497,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Scène",
     },
     "en": {
-        "lp_script_pitch": "Do you want to create viral story videos that can reach millions of views on TikTok, YouTube, Facebook and Instagram? But you don't know where to start? That's over. With the complete tiktok kache training, you'll learn step by step how to write captivating, emotional video scripts, create a realistic and engaging voice-over, and animate and edit quickly. And that's not all. In this training, you'll also learn how to create a TikTok account and a monetized YouTube channel so you can publish your content fast and reach monetization quickly. As a bonus,",
+        "lp_script_pitch": "Do you want to create viral story videos that can reach millions of views on TikTok, YouTube, Facebook and Instagram? But you don't know where to start? That's over. With the complete tiktok kache training, you'll learn step by step how to write captivating, emotional video scripts, create a realistic and engaging voice-over, and animate and edit quickly. And that's not all. In this training, you'll also learn how to create a TikTok account and a monetized YouTube channel so you can publish your content fast and reach monetization quickly. As a bonus, with Wil App you analyze your account and your videos, and the AI writes your scripts so every story takes off. Start today.",
         "lp_cta_try": "Try it for free",
         "lp_features_title": "Everything you need to create TikTok videos that work",
         "lp_cta_title": "Ready to grow your TikTok account?",
@@ -509,7 +510,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Scene",
     },
     "de": {
-        "lp_script_pitch": "Du willst virale Story-Videos erstellen, die auf TikTok, YouTube, Facebook und Instagram Millionen von Aufrufen erreichen können? Aber du weißt nicht, wo du anfangen sollst? Das ist vorbei. Mit der kompletten tiktok-kache-Schulung lernst du Schritt für Schritt, fesselnde und emotionale Videoskripte zu schreiben, eine realistische und ansprechende Voice-over zu erstellen und schnell zu animieren und zu schneiden. Und das ist noch nicht alles. In dieser Schulung lernst du auch, ein TikTok-Konto und einen monetarisierten YouTube-Kanal zu erstellen, um deine Inhalte schnell zu veröffentlichen und rasch die Monetarisierung zu erreichen. Als Bonus,",
+        "lp_script_pitch": "Du willst virale Story-Videos erstellen, die auf TikTok, YouTube, Facebook und Instagram Millionen von Aufrufen erreichen können? Aber du weißt nicht, wo du anfangen sollst? Das ist vorbei. Mit der kompletten tiktok-kache-Schulung lernst du Schritt für Schritt, fesselnde und emotionale Videoskripte zu schreiben, eine realistische und ansprechende Voice-over zu erstellen und schnell zu animieren und zu schneiden. Und das ist noch nicht alles. In dieser Schulung lernst du auch, ein TikTok-Konto und einen monetarisierten YouTube-Kanal zu erstellen, um deine Inhalte schnell zu veröffentlichen und rasch die Monetarisierung zu erreichen. Als Bonus analysierst du mit Wil App dein Konto und deine Videos, und die KI schreibt deine Skripte, damit jede Geschichte durchstartet. Leg noch heute los.",
         "lp_cta_try": "Kostenlos testen",
         "lp_features_title": "Alles, was du brauchst, um TikTok-Videos zu erstellen, die funktionieren",
         "lp_cta_title": "Bereit, dein TikTok-Konto wachsen zu lassen?",
@@ -522,7 +523,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Szene",
     },
     "es": {
-        "lp_script_pitch": "¿Quieres crear vídeos de historias virales capaces de conseguir millones de visualizaciones en TikTok, YouTube, Facebook e Instagram? Pero no sabes por dónde empezar. Se acabó. Con la formación completa de tiktok kache, aprenderás paso a paso a escribir guiones de vídeo cautivadores y emocionales, a crear una voz en off realista y atractiva, y a animar y editar rápidamente. Y eso no es todo. En esta formación también aprenderás a crear una cuenta de TikTok y un canal de YouTube monetizado para publicar tus contenidos rápidamente y alcanzar pronto la monetización. Como extra,",
+        "lp_script_pitch": "¿Quieres crear vídeos de historias virales capaces de conseguir millones de visualizaciones en TikTok, YouTube, Facebook e Instagram? Pero no sabes por dónde empezar. Se acabó. Con la formación completa de tiktok kache, aprenderás paso a paso a escribir guiones de vídeo cautivadores y emocionales, a crear una voz en off realista y atractiva, y a animar y editar rápidamente. Y eso no es todo. En esta formación también aprenderás a crear una cuenta de TikTok y un canal de YouTube monetizado para publicar tus contenidos rápidamente y alcanzar pronto la monetización. Como extra, con Wil App analizas tu cuenta y tus vídeos, y la IA escribe tus guiones para que cada historia despegue. Empieza hoy mismo.",
         "lp_cta_try": "Probar gratis",
         "lp_features_title": "Todo lo que necesitas para crear vídeos de TikTok que funcionan",
         "lp_cta_title": "¿Listo para hacer crecer tu cuenta de TikTok?",
@@ -535,7 +536,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Escena",
     },
     "pt": {
-        "lp_script_pitch": "Queres criar vídeos de histórias virais capazes de atingir milhões de visualizações no TikTok, YouTube, Facebook e Instagram? Mas não sabes por onde começar? Acabou. Com a formação completa do tiktok kache, vais aprender passo a passo a escrever roteiros de vídeo cativantes e emocionais, a criar uma voz off realista e envolvente, e a animar e editar rapidamente. E não é tudo. Nesta formação, vais aprender também a criar uma conta de TikTok e um canal de YouTube monetizado para publicar os teus conteúdos depressa e chegar rapidamente à monetização. Como bónus,",
+        "lp_script_pitch": "Queres criar vídeos de histórias virais capazes de atingir milhões de visualizações no TikTok, YouTube, Facebook e Instagram? Mas não sabes por onde começar? Acabou. Com a formação completa do tiktok kache, vais aprender passo a passo a escrever roteiros de vídeo cativantes e emocionais, a criar uma voz off realista e envolvente, e a animar e editar rapidamente. E não é tudo. Nesta formação, vais aprender também a criar uma conta de TikTok e um canal de YouTube monetizado para publicar os teus conteúdos depressa e chegar rapidamente à monetização. Como bónus, com o Wil App analisas a tua conta e os teus vídeos, e a IA escreve os teus roteiros para que cada história descole. Começa hoje mesmo.",
         "lp_cta_try": "Experimentar grátis",
         "lp_features_title": "Tudo o que precisas para criar vídeos de TikTok que funcionam",
         "lp_cta_title": "Pronto para fazer a tua conta de TikTok crescer?",
@@ -548,7 +549,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Cena",
     },
     "it": {
-        "lp_script_pitch": "Vuoi creare video di storie virali capaci di raggiungere milioni di visualizzazioni su TikTok, YouTube, Facebook e Instagram? Ma non sai da dove iniziare? Basta. Con la formazione completa di tiktok kache imparerai passo dopo passo a scrivere script video avvincenti ed emozionanti, a creare una voce fuori campo realistica e coinvolgente, e ad animare e montare rapidamente. E non è tutto. In questa formazione imparerai anche a creare un account TikTok e un canale YouTube monetizzato per pubblicare i tuoi contenuti velocemente e raggiungere presto la monetizzazione. Come bonus,",
+        "lp_script_pitch": "Vuoi creare video di storie virali capaci di raggiungere milioni di visualizzazioni su TikTok, YouTube, Facebook e Instagram? Ma non sai da dove iniziare? Basta. Con la formazione completa di tiktok kache imparerai passo dopo passo a scrivere script video avvincenti ed emozionanti, a creare una voce fuori campo realistica e coinvolgente, e ad animare e montare rapidamente. E non è tutto. In questa formazione imparerai anche a creare un account TikTok e un canale YouTube monetizzato per pubblicare i tuoi contenuti velocemente e raggiungere presto la monetizzazione. Come bonus, con Wil App analizzi il tuo account e i tuoi video, e l'IA scrive i tuoi script perché ogni storia decolli. Inizia oggi stesso.",
         "lp_cta_try": "Prova gratis",
         "lp_features_title": "Tutto ciò che serve per creare video TikTok che funzionano",
         "lp_cta_title": "Pronto a far crescere il tuo account TikTok?",
