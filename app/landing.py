@@ -87,9 +87,13 @@ def _feature_cards(tt) -> str:
     ]
     out = []
     for i, (ic, title, desc) in enumerate(items):
-        if ic == "account":  # courte vidéo de démonstration à la place de l'icône (muette, en boucle)
-            media = ('<div class="relative h-44 overflow-hidden bg-black"><video class="w-full h-full object-cover" style="object-position:50% 12%" '
-                     'src="/static/account-demo.mp4" poster="/static/account-demo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video></div>')
+        if ic in ("account", "video"):  # capture / vidéo de démonstration à la place de l'icône, avec un laser de « scan »
+            if ic == "account":
+                inner = '<img class="w-full h-full object-cover" src="/static/account-profile.jpg" alt="" loading="lazy">'
+            else:
+                inner = ('<video class="w-full h-full object-cover" style="object-position:50% 12%" src="/static/video-demo.mp4" '
+                         'poster="/static/video-demo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>')
+            media = f'<div class="lp-scan relative h-44 overflow-hidden bg-black">{inner}<span class="lp-laser" aria-hidden="true"></span></div>'
         else:
             media = f'''<div class="relative h-44 flex items-center justify-center" style="background:radial-gradient(circle at 50% 40%,rgba(99,102,241,.35),rgba(14,11,28,0) 70%)">
             <div class="absolute inset-x-6 bottom-5 opacity-60">{_bars(80, 55)}</div>
@@ -216,6 +220,10 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
           .lp-step.is-on .lp-step-desc {{ display: block; }}
           .lp-panel {{ display: none; }}
           .lp-panel.is-on {{ display: block; animation: lpIn .45s ease; }}
+          .lp-laser {{ position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none; background: linear-gradient(90deg, transparent, #38BDF8 20%, #A78BFA 50%, #38BDF8 80%, transparent); box-shadow: 0 0 10px 2px rgba(56,189,248,.85), 0 0 26px 8px rgba(139,92,246,.45); animation: lpScan 2.4s ease-in-out infinite alternate; }}
+          .lp-laser::before {{ content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 46px; background: linear-gradient(to top, rgba(56,189,248,.22), transparent); }}
+          @keyframes lpScan {{ from {{ top: 0; }} to {{ top: calc(100% - 2px); }} }}
+          @media (prefers-reduced-motion: reduce) {{ .lp-laser {{ animation: none; display: none; }} }}
           @keyframes lpIn {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
           .lp-pill {{ background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }}
         </style>
