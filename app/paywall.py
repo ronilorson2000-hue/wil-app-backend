@@ -229,8 +229,13 @@ async def _plan_counts_as_paid(plan: dict, allowed: set[str]) -> bool:
     plan_id = plan.get("id")
     if plan_id in allowed:
         return True
-    if not plan_id or not geo_checkout_ready():
+    if not geo_checkout_ready():
         return False
+    if not plan_id:
+        # Whop n'indique pas toujours le plan dans la liste des abonnements (plan « en ligne » créé par ce serveur) : le produit
+        # (le nôtre) et l'état « actif » sont déjà vérifiés ; sans prix à contrôler, on ne bloque pas un client qui a payé.
+        paid = _any_price_positive(plan)
+        return True if paid is None else paid
     paid = _any_price_positive(plan)
     if paid is None:
         paid = _plan_paid_cache.get(plan_id)
@@ -286,7 +291,8 @@ async def _whop_membership_call(user_id: str) -> tuple[bool, str | None, dict]:
     seen: list[dict] = []  # diagnostic : pourquoi chaque abonnement trouvé est accepté ou refusé (identifiants de NOS plans, aucun secret)
     for membership in response.json().get("data", []):
         # Whop renvoie l'identifiant du propriétaire / du plan soit à plat (user_id, plan_id), soit en objet (user, plan).
-        plan_id = (membership.get("plan") or {}).get("id") or membership.get("plan_id")
+        plan_obj = membership.get("plan") or membership.get("variant") or {}
+        plan_id = plan_obj.get("id") or membership.get("plan_id") or membership.get("variant_id")
         owner = (membership.get("user") or {}).get("id") or membership.get("user_id")
         product = (membership.get("product") or {}).get("id") or membership.get("product_id")
         row = {"status": membership.get("status"), "plan": plan_id, "product": product, "owner": owner}
@@ -301,7 +307,7 @@ async def _whop_membership_call(user_id: str) -> tuple[bool, str | None, dict]:
         if product_id and row["product"] != product_id:
             row["why"] = "product-mismatch"
             continue
-        plan = {"id": plan_id, **{f: (membership.get("plan") or {}).get(f, membership.get(f)) for f in ("initial_price", "renewal_price")}}
+        plan = {"id": plan_id, **{f: plan_obj.get(f, membership.get(f)) for f in ("initial_price", "renewal_price")}}
         if not await _plan_counts_as_paid(plan, allowed_plans):
             row["why"] = "plan-not-in-WHOP_PLAN_IDS"
             continue
