@@ -3,7 +3,7 @@ Forfaits mensuels à crédits (remplace l'abonnement unique).
 
   Gratuit      2 analyses par mois (vidéo ou compte TikTok), rapport complet
   Découverte   crédits mensuels + tout l'essentiel
-  Pro          Découverte + plus de crédits + scripts, accroches, historique, niches tendances, Bibliothèque, Découvrir, formation
+  Pro          Découverte + plus de crédits + scripts, accroches, historique, niches tendances, Bibliothèque, Découvrir
   Élite        Pro + encore plus de crédits + groupe VIP / accompagnement personnalisé / audits
 
 Chaque forfait existe en mensuel et en annuel (annuel = 12 mois avec 20 % de remise). Les crédits se renouvellent le 1er de
@@ -111,7 +111,7 @@ def catalog(tier: int, cur: str | None = None) -> list[dict]:
 
 # Fonctionnalités réservées à partir d'un certain forfait (tout ce qui n'est pas listé est ouvert dès Découverte).
 # Découverte : analyse de compte / de vidéo, diagnostic des hashtags, rapports complets. Pro : scripts, accroches, niches
-# tendances, Bibliothèque, Découvrir, historique, formation.
+# tendances, Bibliothèque, Découvrir, historique.
 FEATURE_LEVEL = {"script": "pro", "improve": "pro", "trending": "pro", "library": "pro", "discover": "pro", "history": "pro"}
 
 
@@ -161,7 +161,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "plan_pro_f3": "Rédaction d'accroches (hooks) virales",
         "plan_pro_f4": "Niches tendances et virales illimitées",
         "plan_pro_f5": "Bibliothèque et Découvrir : idées, accroches et hashtags du moment",
-        "plan_pro_f6": "Formation sur la monétisation TikTok",
         "plan_history_locked": "L'historique de tes rapports et de tes scripts est disponible avec le plan Pro.",
         "plan_elite_f1": "Accès à mon groupe privé VIP",
         "plan_elite_f2": "Accès à mon accompagnement personnalisé",
@@ -205,7 +204,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "plan_pro_f3": "Viral hook writing",
         "plan_pro_f4": "Unlimited trending and viral niches",
         "plan_pro_f5": "Library and Discover: this moment's ideas, hooks and hashtags",
-        "plan_pro_f6": "TikTok monetization training",
         "plan_history_locked": "The history of your reports and scripts is available with the Pro plan.",
         "plan_elite_f1": "Access to my private VIP group",
         "plan_elite_f2": "Access to my personal coaching",
@@ -249,7 +247,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "plan_pro_f3": "Virale Hooks formulieren",
         "plan_pro_f4": "Unbegrenzt Trend- und Viral-Nischen",
         "plan_pro_f5": "Bibliothek und Entdecken: aktuelle Ideen, Hooks und Hashtags",
-        "plan_pro_f6": "Schulung zur TikTok-Monetarisierung",
         "plan_history_locked": "Der Verlauf deiner Berichte und Skripte ist mit dem Pro-Paket verfügbar.",
         "plan_elite_f1": "Zugang zu meiner privaten VIP-Gruppe",
         "plan_elite_f2": "Zugang zu meiner persönlichen Betreuung",
@@ -293,7 +290,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "plan_pro_f3": "Redacción de ganchos (hooks) virales",
         "plan_pro_f4": "Nichos tendencia y virales ilimitados",
         "plan_pro_f5": "Biblioteca y Descubrir: ideas, ganchos y hashtags del momento",
-        "plan_pro_f6": "Formación sobre monetización en TikTok",
         "plan_history_locked": "El historial de tus informes y guiones está disponible con el plan Pro.",
         "plan_elite_f1": "Acceso a mi grupo privado VIP",
         "plan_elite_f2": "Acceso a mi acompañamiento personalizado",
@@ -337,7 +333,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "plan_pro_f3": "Escrita de ganchos (hooks) virais",
         "plan_pro_f4": "Nichos em tendência e virais ilimitados",
         "plan_pro_f5": "Biblioteca e Descobrir: ideias, ganchos e hashtags do momento",
-        "plan_pro_f6": "Formação sobre monetização no TikTok",
         "plan_history_locked": "O histórico dos teus relatórios e roteiros está disponível com o plano Pro.",
         "plan_elite_f1": "Acesso ao meu grupo privado VIP",
         "plan_elite_f2": "Acesso ao meu acompanhamento personalizado",
@@ -381,7 +376,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "plan_pro_f3": "Scrittura di hook virali",
         "plan_pro_f4": "Nicchie di tendenza e virali illimitate",
         "plan_pro_f5": "Libreria e Scopri: idee, hook e hashtag del momento",
-        "plan_pro_f6": "Formazione sulla monetizzazione su TikTok",
         "plan_history_locked": "La cronologia dei tuoi report e script è disponibile con il piano Pro.",
         "plan_elite_f1": "Accesso al mio gruppo privato VIP",
         "plan_elite_f2": "Accesso al mio accompagnamento personalizzato",

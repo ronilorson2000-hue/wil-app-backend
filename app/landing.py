@@ -45,92 +45,6 @@ def _ring(score: int, label: str) -> str:
     )
 
 
-def _app_mock(tt) -> str:
-    """
-    Maquette animée de l'application sous le titre : les 4 outils du menu s'affichent tour à tour (profil, vidéo, script,
-    idées tendance) avec des chiffres d'EXEMPLE (aucune donnée réelle).
-    """
-    e = lambda key: _html.escape(tt(key))  # noqa: E731
-    nav = [("account", tt("services_1_title")), ("video", tt("services_2_title")), ("script", tt("services_3_title")), ("ideas", tt("services_4_title"))]
-    side = "".join(
-        f'<button type="button" class="lp-hbtn w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-left {"is-on" if i == 0 else ""}" data-hv="{i}">'
-        f'{_icon(ic, "w-4 h-4 shrink-0")}<span class="truncate">{_html.escape(label)}</span></button>' for i, (ic, label) in enumerate(nav))
-    tabs = "".join(
-        f'<button type="button" class="lp-hbtn flex-1 flex items-center justify-center py-2 rounded-lg {"is-on" if i == 0 else ""}" data-hv="{i}" aria-label="{_html.escape(label, quote=True)}">'
-        f'{_icon(ic, "w-4 h-4")}</button>' for i, (ic, label) in enumerate(nav))
-    card = "rounded-xl border border-white/10 bg-white/[0.04] p-4"
-    hook = _html.escape(tt("lp_d_demo_hook"), quote=True)
-    pen = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" '
-           'stroke-linejoin="round" class="lp-pen" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>')
-    hook_card = (f'<div class="{{cls}}"><p class="text-xs font-bold text-sky-300 mb-2">🎯 {e("lp_mock_hook")}</p>'
-                 f'<p class="text-[13px] leading-relaxed text-slate-100" data-type="{hook}"><span class="lp-t-out">{hook}</span>{pen}</p></div>')
-    scene = lambda n, rng, w: (  # noqa: E731
-        f'<div class="lp-seq {card} !py-3"><div class="flex justify-between text-[11px] mb-1.5"><span class="font-bold text-violet-300">🎬 {e("lp_mock_scene")} {n}</span>'
-        f'<span class="text-slate-400">{rng}</span></div><div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-violet-400 to-sky-400" data-w="{w}" style="width:{w}%"></div></div></div>')
-    tag = f'<p class="text-[10px] uppercase tracking-wider text-slate-500 text-right -mt-1 mb-2">{e("lp_d_example")}</p>'
-
-    # 1 — compte TikTok
-    v1 = f"""<div class="lp-hv is-on" data-i="0"><div class="relative overflow-hidden rounded-xl"><div class="grid gap-3 sm:grid-cols-3">
-      <div class="{card} flex items-center gap-4">{_ring_demo(78, "lpg-h1")}
-        <div class="min-w-0"><p class="text-xs text-slate-400 mb-1">{e("lp_mock_score")}</p>
-          <p class="text-lg font-extrabold leading-tight"><span data-count="728.7" data-dec="1" data-suf="K">728,7K</span></p><p class="text-[10px] text-slate-400">{e("lp_d_followers")}</p></div></div>
-      <div class="{card}"><p class="text-xs font-bold text-emerald-400 mb-3">✓ {e("lp_mock_strengths")}</p>{_meter(tt("lp_d_hook"), 86)}{_meter(tt("lp_d_engagement"), 79)}{_meter(tt("lp_d_flow"), 74)}</div>
-      <div class="{card}"><p class="text-xs font-bold text-amber-400 mb-3">▲ {e("lp_mock_weak")}</p>{_meter(tt("lp_d_rhythm"), 42, True)}{_meter(tt("lp_d_consistency"), 38, True)}{_meter(tt("lp_d_hashtags"), 35, True)}</div>
-      {hook_card.format(cls=card + " sm:col-span-2")}
-      <div class="{card}"><p class="text-xs font-bold text-violet-300 mb-2">🎬 {e("lp_mock_scene")} 1</p>
-        <div class="h-1.5 rounded-full bg-white/10 overflow-hidden mb-2"><div class="h-full rounded-full bg-gradient-to-r from-violet-400 to-sky-400" data-w="14" style="width:14%"></div></div>
-        <p class="text-lg font-extrabold leading-tight"><span data-count="3" data-suf=" s">3 s</span></p><p class="text-[10px] text-slate-400">{e("lp_d_duration")}</p></div>
-    </div><span class="lp-laser" aria-hidden="true"></span></div></div>"""
-
-    # 2 — vidéo
-    v2 = f"""<div class="lp-hv" data-i="1"><div class="grid gap-3 grid-cols-5 sm:grid-cols-3">
-      <div class="col-span-2 sm:col-span-1 relative rounded-xl overflow-hidden border border-white/10 aspect-[9/14] bg-black">
-        <video class="w-full h-full object-cover" style="object-position:50% 20%" src="/static/video-demo.mp4" poster="/static/video-demo-poster.jpg" muted loop playsinline preload="metadata" aria-hidden="true"></video>
-        <span class="lp-laser" aria-hidden="true"></span>
-        <span class="absolute bottom-2 left-2 text-[10px] font-bold bg-black/60 rounded px-1.5 py-0.5">0:25</span></div>
-      <div class="col-span-3 sm:col-span-2 space-y-3">
-        <div class="{card} flex items-center gap-4">{_ring_demo(72, "lpg-h2")}
-          <div class="min-w-0"><p class="text-[10px] text-slate-400">{e("lp_d_retention")}</p><p class="text-xl font-extrabold"><span data-count="64">64</span>%</p></div></div>
-        <div class="{card}">{_meter(tt("lp_d_hook"), 85)}{_meter(tt("lp_d_rhythm"), 70)}{_meter(tt("lp_d_flow"), 64)}</div>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2"><p class="text-[10px] font-bold text-emerald-400 leading-tight">✓ {e("lp_mock_strengths")}</p><p class="text-lg font-extrabold"><span data-count="3">3</span></p></div>
-          <div class="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2"><p class="text-[10px] font-bold text-amber-400 leading-tight">▲ {e("lp_mock_weak")}</p><p class="text-lg font-extrabold"><span data-count="2">2</span></p></div>
-        </div></div></div></div>"""
-
-    # 3 — script
-    v3 = f"""<div class="lp-hv" data-i="2"><div class="grid gap-3 sm:grid-cols-3">
-      {hook_card.format(cls=card + " sm:col-span-3")}
-      {scene(1, "0–3 s", 14)}{scene(2, "3–15 s", 52)}{scene(3, "15–25 s", 100)}
-      <div class="sm:col-span-3 grid grid-cols-3 gap-3">{_stat(tt("lp_d_duration"), 25, 0, " s")}{_stat("Hashtags", 8)}{_stat(tt("lp_d_hook"), 91, 0, "/100")}</div></div></div>"""
-
-    # 4 — idées tendance : hashtags du moment (valeurs d'exemple)
-    rows = "".join(
-        f'<div class="flex items-center gap-2 mb-2.5 last:mb-0"><span class="text-xs font-bold text-sky-300 w-[5.5rem] shrink-0 truncate">{tag_}</span>'
-        f'<div class="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-violet-400" data-w="{w}" style="width:{w}%"></div></div>'
-        f'<span class="text-[11px] font-bold w-11 text-right"><span data-count="{val}" data-dec="1" data-suf="M">{val}M</span></span>'
-        f'<span class="text-[10px] font-bold text-emerald-400 w-9 text-right">{gr}</span></div>'
-        for tag_, w, val, gr in (("#storytime", 100, 2.4, "+38%"), ("#viral", 79, 1.9, "+27%"), ("#animation", 50, 1.2, "+22%"),
-                                 ("#histoire", 38, 0.9, "+17%"), ("#fyp", 25, 0.6, "+9%")))
-    v4 = f"""<div class="lp-hv" data-i="3"><div class="grid gap-3 sm:grid-cols-3">
-      <div class="{card} flex items-center gap-4 sm:flex-col sm:justify-center sm:text-center">{_ring_demo(87, "lpg-h4")}<div class="min-w-0"><p class="text-xs text-slate-400">{e("lp_mock_score")}</p></div></div>
-      <div class="{card} sm:col-span-2"><p class="text-xs font-bold text-sky-300 mb-3">🔥 {e("lp_d_hashtags")}</p>{rows}</div>
-      <div class="sm:col-span-3 grid grid-cols-3 gap-3">{_stat("Hashtags", 12)}{_stat(tt("lp_d_engagement"), 8.4, 1, "%")}{_stat(tt("lp_d_followers"), 728.7, 1, "K")}</div></div></div>"""
-
-    return f"""
-    <div class="relative mx-auto max-w-5xl px-4 sm:px-6 -mt-2" id="lp-hero-mock">
-      <div class="absolute inset-x-10 -top-6 h-24 rounded-full blur-3xl opacity-60" style="background:linear-gradient(90deg,#2563EB,#7C3AED)"></div>
-      <div class="relative text-left">
-        <div class="flex">
-          <div class="hidden sm:block w-48 shrink-0 p-3 space-y-1">{side}</div>
-          <div class="flex-1 min-w-0 p-4 sm:p-6">
-            <div class="sm:hidden flex gap-2 mb-3">{tabs}</div>{tag}
-            <div class="rounded-2xl p-2 sm:p-3 bg-[#0B0918]/75 backdrop-blur-md border border-white/5"><div class="lp-hviews">{v1}{v2}{v3}{v4}</div></div>
-          </div>
-        </div>
-      </div>
-    </div>"""
-
-
 def _feature_cards(tt) -> str:
     items = [
         ("account", tt("services_1_title"), tt("services_1_desc")),
@@ -365,13 +279,6 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
           @keyframes lpWrite {{ from {{ transform: translate(0, 1px) rotate(-10deg); }} to {{ transform: translate(2px, -2px) rotate(-2deg); }} }}
           .lp-seq {{ transition: opacity .45s ease, transform .45s ease; }}
           .lp-seq.is-hidden {{ opacity: 0; transform: translateY(8px); }}
-          .lp-hbtn {{ color: #94A3B8; transition: background .2s, color .2s; cursor: pointer; }}
-          .lp-hbtn:hover {{ color: #fff; }}
-          .lp-hbtn.is-on {{ background: rgba(255,255,255,.1); color: #fff; }}
-          .lp-hviews {{ display: grid; }}
-          .lp-hv {{ grid-area: 1 / 1; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .35s ease, visibility .35s; }}
-          .lp-hv.is-on {{ visibility: visible; opacity: 1; pointer-events: auto; }}
-          @media (max-width: 639px) {{ .lp-hviews {{ display: block; }} .lp-hv {{ display: none; }} .lp-hv.is-on {{ display: block; }} }}
           @keyframes lpIn {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
           .lp-pill {{ background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }}
         </style>
@@ -422,7 +329,6 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
               <p class="text-xs text-slate-400 max-w-md">{tt("trust_line")}</p>
             </div>
           </header>
-          <div class="relative z-10 pb-16 sm:pb-24">{_app_mock(tt)}</div>
         </div>
 
         <div class="max-w-6xl mx-auto px-4 sm:px-6">
@@ -650,30 +556,6 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
                 if (inView) playPanel(panels[cur]); else stopPanel(panels[cur]);
               }}, {{ threshold: 0.3 }}).observe(panels[0].parentNode);
             }} else {{ inView = true; playPanel(panels[0]); }}
-          }})();
-
-          // Maquette du héros : les 4 outils défilent tout seuls (ou au clic)
-          (function () {{
-            var root = document.getElementById('lp-hero-mock');
-            if (!root) return;
-            var btns = root.querySelectorAll('.lp-hbtn'), views = root.querySelectorAll('.lp-hv');
-            var cur = 0, timer = null, inView = false;
-            function show(i) {{
-              cur = i;
-              btns.forEach(function (b) {{ b.classList.toggle('is-on', +b.getAttribute('data-hv') === i); }});
-              views.forEach(function (v, k) {{ v.classList.toggle('is-on', k === i); if (k !== i) window.lpAnim.stop(v); }});
-              if (inView) window.lpAnim.play(views[i]);
-            }}
-            function start() {{ stop(); timer = setInterval(function () {{ show((cur + 1) % views.length); }}, 7000); }}
-            function stop() {{ if (timer) {{ clearInterval(timer); timer = null; }} }}
-            btns.forEach(function (b) {{ b.addEventListener('click', function () {{ show(+b.getAttribute('data-hv')); start(); }}); }});
-            start();
-            if ('IntersectionObserver' in window) {{
-              new IntersectionObserver(function (es) {{
-                inView = es[0].isIntersecting;
-                if (inView) window.lpAnim.play(views[cur]); else window.lpAnim.stop(views[cur]);
-              }}, {{ threshold: 0.2 }}).observe(root);
-            }} else {{ inView = true; window.lpAnim.play(views[cur]); }}
           }})();
 
           // Témoignages : défilement horizontal continu + flèches
