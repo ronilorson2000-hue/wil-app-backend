@@ -118,17 +118,89 @@ def _feature_cards(tt) -> str:
     return "".join(out)
 
 
+_CIRC = 2 * 3.14159 * 34
+
+
+def _ring_demo(score: int, gid: str) -> str:
+    """Anneau de score qui se remplit (voir lpPlay) ; sans JavaScript il s'affiche déjà rempli."""
+    off = _CIRC * (1 - score / 100)
+    return (
+        f'<div class="relative w-20 h-20 shrink-0"><svg viewBox="0 0 80 80" class="w-20 h-20 -rotate-90">'
+        f'<circle cx="40" cy="40" r="34" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="8"/>'
+        f'<circle cx="40" cy="40" r="34" fill="none" stroke="url(#{gid})" stroke-width="8" stroke-linecap="round" '
+        f'stroke-dasharray="{_CIRC:.1f}" stroke-dashoffset="{off:.1f}" data-ring="{score}" data-circ="{_CIRC:.1f}"/>'
+        f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60A5FA"/><stop offset="1" stop-color="#A78BFA"/></linearGradient></defs></svg>'
+        f'<div class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-xl font-extrabold" data-count="{score}">{score}</span>'
+        f'<span class="text-[9px] text-slate-400 -mt-0.5">/100</span></div></div>'
+    )
+
+
+def _meter(label: str, pct: int) -> str:
+    """Ligne « libellé — pourcentage » avec une barre qui se remplit."""
+    return (f'<div class="mb-2.5 last:mb-0"><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">{_html.escape(label)}</span>'
+            f'<span class="font-bold text-white"><span data-count="{pct}">{pct}</span>%</span></div>'
+            f'<div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-violet-400" data-w="{pct}" style="width:{pct}%"></div></div></div>')
+
+
+def _stat(label: str, value: float, dec: int = 0, suffix: str = "", fmt: str | None = None) -> str:
+    shown = fmt if fmt is not None else f"{value:.{dec}f}{suffix}"
+    return (f'<div class="rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5"><p class="text-[10px] text-slate-400 truncate">{_html.escape(label)}</p>'
+            f'<p class="text-lg font-extrabold leading-tight"><span data-count="{value}" data-dec="{dec}" data-suf="{_html.escape(suffix)}">{shown}</span></p></div>')
+
+
 def _step_panels(tt) -> list[str]:
+    """
+    Les trois étapes de « Comment ça marche » : maquettes animées (compteurs, anneaux, barres, laser de scan, stylo) avec des
+    chiffres d'EXEMPLE (aucune donnée réelle), inspirées de l'exemple d'analyse présenté plus haut.
+    """
+    e = lambda key: _html.escape(tt(key))  # noqa: E731
     card = "rounded-xl border border-white/10 bg-white/[0.05] p-4"
-    p1 = f"""<div class="space-y-3"><div class="{card} flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-violet-500"></div><div class="flex-1">{_bars(60, 38)}</div><span class="text-xs font-bold text-emerald-400">✓</span></div>
-      <div class="grid grid-cols-3 gap-3"><div class="{card}">{_bars(70)}<div class="text-xl font-extrabold">12K</div></div><div class="{card}">{_bars(70)}<div class="text-xl font-extrabold">8%</div></div><div class="{card}">{_bars(70)}<div class="text-xl font-extrabold">34</div></div></div>
-      <div class="{card}">{_bars(95, 80, 62)}</div></div>"""
-    p2 = f"""<div class="grid grid-cols-5 gap-3"><div class="col-span-2 rounded-xl border border-white/10 bg-gradient-to-b from-violet-500/30 to-blue-500/10 aspect-[9/14] flex items-center justify-center text-4xl">▶</div>
-      <div class="col-span-3 space-y-3"><div class="{card} flex items-center gap-3">{_ring(72, "")}<div class="flex-1">{_bars(100, 66)}</div></div><div class="{card}"><p class="text-xs font-bold text-emerald-400 mb-2">✓ {_html.escape(tt("lp_mock_strengths"))}</p>{_bars(90, 70)}</div><div class="{card}"><p class="text-xs font-bold text-amber-400 mb-2">▲ {_html.escape(tt("lp_mock_weak"))}</p>{_bars(86, 58)}</div></div></div>"""
-    p3 = f"""<div class="space-y-3"><div class="{card}"><p class="text-xs font-bold text-sky-300 mb-2">🎯 {_html.escape(tt("lp_mock_hook"))}</p>{_bars(98, 74)}</div>
-      <div class="{card}"><p class="text-xs font-bold text-violet-300 mb-2">🎬 {_html.escape(tt("lp_mock_scene"))} 1</p>{_bars(92, 60)}</div>
-      <div class="{card}"><p class="text-xs font-bold text-violet-300 mb-2">🎬 {_html.escape(tt("lp_mock_scene"))} 2</p>{_bars(88, 52)}</div>
-      <div class="{card}"><p class="text-xs font-bold text-violet-300 mb-2">🎬 {_html.escape(tt("lp_mock_scene"))} 3</p>{_bars(94, 46)}</div></div>"""
+    tag = f'<p class="text-[10px] uppercase tracking-wider text-slate-500 text-right mb-2">{e("lp_d_example")}</p>'
+    pen_svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" '
+               'stroke-linejoin="round" class="lp-pen" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>')
+
+    # 1 — Connecte ton compte : profil, statistiques et notes par catégorie
+    p1 = f"""{tag}<div class="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05]">
+      <div class="p-4 flex items-center gap-3">
+        <img src="/static/demo-avatar.jpg" alt="" width="48" height="48" class="w-12 h-12 rounded-full object-cover ring-2 ring-violet-400/60" loading="lazy">
+        <div class="min-w-0 flex-1"><p class="font-bold truncate">hastag24</p><p class="text-xs text-slate-400 truncate">@hastag2492</p></div>
+        <span class="shrink-0 text-[11px] font-bold text-emerald-400 bg-emerald-400/10 rounded-full px-2.5 py-1">✓ {e("lp_d_connected")}</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2 px-4">
+        {_stat(tt("lp_d_followers"), 728.7, 1, "K")}{_stat(tt("lp_d_likes"), 339.8, 1, "K")}{_stat(tt("lp_d_engagement"), 8.4, 1, "%")}
+      </div>
+      <div class="p-4 flex items-center gap-4">
+        {_ring_demo(78, "lpg-a")}
+        <div class="flex-1 min-w-0">{_meter(tt("lp_d_hook"), 82)}{_meter(tt("lp_d_consistency"), 64)}{_meter(tt("lp_d_hashtags"), 71)}</div>
+      </div>
+      <span class="lp-laser" aria-hidden="true"></span></div>"""
+
+    # 2 — Analyse une vidéo : la vidéo en lecture avec le laser, score et notes
+    p2 = f"""{tag}<div class="grid grid-cols-5 gap-3">
+      <div class="col-span-2 relative rounded-xl overflow-hidden border border-white/10 aspect-[9/14] bg-black">
+        <video class="w-full h-full object-cover" style="object-position:50% 20%" src="/static/video-demo.mp4" poster="/static/video-demo-poster.jpg" muted loop playsinline preload="metadata" aria-hidden="true"></video>
+        <span class="lp-laser" aria-hidden="true"></span>
+        <span class="absolute bottom-2 left-2 text-[10px] font-bold bg-black/60 rounded px-1.5 py-0.5">0:25</span>
+      </div>
+      <div class="col-span-3 space-y-3">
+        <div class="{card} flex items-center gap-3">{_ring_demo(72, "lpg-b")}<div class="min-w-0"><p class="text-[10px] text-slate-400">{e("lp_d_retention")}</p><p class="text-xl font-extrabold"><span data-count="64">64</span>%</p></div></div>
+        <div class="{card}">{_meter(tt("lp_d_hook"), 85)}{_meter(tt("lp_d_rhythm"), 70)}{_meter(tt("lp_d_flow"), 64)}</div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2"><p class="text-[10px] font-bold text-emerald-400 leading-tight">✓ {e("lp_mock_strengths")}</p><p class="text-lg font-extrabold"><span data-count="3">3</span></p></div>
+          <div class="rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2"><p class="text-[10px] font-bold text-amber-400 leading-tight">▲ {e("lp_mock_weak")}</p><p class="text-lg font-extrabold"><span data-count="2">2</span></p></div>
+        </div></div></div>"""
+
+    # 3 — Écris le script : l'accroche s'écrit au stylo, puis les scènes apparaissent une à une
+    hook = _html.escape(tt("lp_d_demo_hook"), quote=True)
+    scenes = "".join(
+        f'<div class="lp-seq {card} !py-3"><div class="flex justify-between text-[11px] mb-1.5"><span class="font-bold text-violet-300">🎬 {e("lp_mock_scene")} {n}</span>'
+        f'<span class="text-slate-400">{rng}</span></div><div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-violet-400 to-sky-400" data-w="{w}" style="width:{w}%"></div></div></div>'
+        for n, rng, w in ((1, "0–3 s", 14), (2, "3–15 s", 52), (3, "15–25 s", 100)))
+    p3 = f"""{tag}<div class="space-y-3">
+      <div class="{card}"><p class="text-xs font-bold text-sky-300 mb-2">🎯 {e("lp_mock_hook")}</p>
+        <p class="text-[13px] leading-relaxed text-slate-100" data-type="{hook}"><span class="lp-t-out">{hook}</span>{pen_svg}</p></div>
+      {scenes}
+      <div class="grid grid-cols-3 gap-2">{_stat(tt("lp_d_duration"), 25, 0, " s")}{_stat("Hashtags", 8)}{_stat(tt("lp_d_hook"), 91, 0, "/100")}</div></div>"""
     return [p1, p2, p3]
 
 
@@ -235,6 +307,8 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
           .lp-pen {{ display: inline-block; width: 17px; height: 17px; vertical-align: -3px; margin-left: 2px; transform: rotate(-6deg); filter: drop-shadow(0 0 4px rgba(56,189,248,.7)); }}
           .lp-pen.is-writing {{ animation: lpWrite .32s ease-in-out infinite alternate; }}
           @keyframes lpWrite {{ from {{ transform: translate(0, 1px) rotate(-10deg); }} to {{ transform: translate(2px, -2px) rotate(-2deg); }} }}
+          .lp-seq {{ transition: opacity .45s ease, transform .45s ease; }}
+          .lp-seq.is-hidden {{ opacity: 0; transform: translateY(8px); }}
           @keyframes lpIn {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
           .lp-pill {{ background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }}
         </style>
@@ -438,20 +512,75 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
             }} else {{ visible = true; step(); }}
           }})();
 
-          // Comment ça marche : étape cliquable + défilement automatique doux
+          // Comment ça marche : étape cliquable + défilement automatique doux ; chaque maquette s'anime à son affichage
           (function () {{
             var steps = document.querySelectorAll('.lp-step'), panels = document.querySelectorAll('.lp-panel');
             if (!steps.length) return;
-            var cur = 0, timer = null;
+            var lang = document.documentElement.lang || 'fr';
+            var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            function nf(v, d) {{
+              try {{ return new Intl.NumberFormat(lang, {{ minimumFractionDigits: d, maximumFractionDigits: d }}).format(v); }} catch (e) {{ return v.toFixed(d); }}
+            }}
+            function stopPanel(p) {{
+              p.querySelectorAll('[data-type]').forEach(function (b) {{ if (b._t) {{ clearTimeout(b._t); b._t = null; }} }});
+              p.querySelectorAll('[data-count]').forEach(function (el) {{ if (el._raf) {{ cancelAnimationFrame(el._raf); el._raf = null; }} }});
+              p.querySelectorAll('.lp-seq').forEach(function (el) {{ if (el._t) {{ clearTimeout(el._t); el._t = null; }} }});
+              var v = p.querySelector('video'); if (v) v.pause();
+            }}
+            function playPanel(p) {{
+              stopPanel(p);
+              if (reduce) {{ var rv = p.querySelector('video'); if (rv) {{ var rp = rv.play(); if (rp && rp.catch) rp.catch(function () {{}}); }} return; }}
+              p.querySelectorAll('[data-count]').forEach(function (el) {{
+                var to = parseFloat(el.getAttribute('data-count')), d = +(el.getAttribute('data-dec') || 0), suf = el.getAttribute('data-suf') || '', t0 = null;
+                function f(ts) {{
+                  if (t0 === null) t0 = ts;
+                  var k = Math.min(1, (ts - t0) / 1100); k = 1 - Math.pow(1 - k, 3);
+                  el.textContent = nf(to * k, d) + suf;
+                  if (k < 1) el._raf = requestAnimationFrame(f);
+                }}
+                el.textContent = nf(0, d) + suf; el._raf = requestAnimationFrame(f);
+              }});
+              p.querySelectorAll('[data-w]').forEach(function (el) {{
+                el.style.transition = 'none'; el.style.width = '0%'; void el.offsetWidth;
+                el.style.transition = 'width 1s ease-out'; el.style.width = el.getAttribute('data-w') + '%';
+              }});
+              p.querySelectorAll('[data-ring]').forEach(function (c) {{
+                var circ = parseFloat(c.getAttribute('data-circ')), score = +c.getAttribute('data-ring');
+                c.style.transition = 'none'; c.style.strokeDashoffset = circ; void c.getBoundingClientRect();
+                c.style.transition = 'stroke-dashoffset 1.1s ease-out'; c.style.strokeDashoffset = circ * (1 - score / 100);
+              }});
+              p.querySelectorAll('.lp-seq').forEach(function (el, k) {{
+                el.classList.add('is-hidden'); el._t = setTimeout(function () {{ el.classList.remove('is-hidden'); }}, 700 + k * 450);
+              }});
+              p.querySelectorAll('[data-type]').forEach(function (box) {{
+                var out = box.querySelector('.lp-t-out'), pen = box.querySelector('.lp-pen'), full = box.getAttribute('data-type') || '', i = 0;
+                function step() {{
+                  if (i <= full.length) {{
+                    out.textContent = full.slice(0, i++); if (pen) pen.classList.add('is-writing');
+                    box._t = setTimeout(step, 16 + Math.random() * 24);
+                  }} else {{ if (pen) pen.classList.remove('is-writing'); box._t = null; }}
+                }}
+                out.textContent = ''; step();
+              }});
+              var v = p.querySelector('video'); if (v) {{ var pr = v.play(); if (pr && pr.catch) pr.catch(function () {{}}); }}
+            }}
+            var cur = 0, timer = null, inView = false;
             function show(i) {{
               cur = i;
               steps.forEach(function (s, k) {{ s.classList.toggle('is-on', k === i); }});
-              panels.forEach(function (p, k) {{ p.classList.toggle('is-on', k === i); }});
+              panels.forEach(function (p, k) {{ p.classList.toggle('is-on', k === i); if (k !== i) stopPanel(p); }});
+              if (inView) playPanel(panels[i]);
             }}
-            function start() {{ stop(); timer = setInterval(function () {{ show((cur + 1) % steps.length); }}, 6000); }}
+            function start() {{ stop(); timer = setInterval(function () {{ show((cur + 1) % steps.length); }}, 8000); }}
             function stop() {{ if (timer) {{ clearInterval(timer); timer = null; }} }}
             steps.forEach(function (s) {{ s.addEventListener('click', function () {{ show(+s.getAttribute('data-i')); start(); }}); }});
             start();
+            if ('IntersectionObserver' in window) {{
+              new IntersectionObserver(function (es) {{
+                inView = es[0].isIntersecting;
+                if (inView) playPanel(panels[cur]); else stopPanel(panels[cur]);
+              }}, {{ threshold: 0.3 }}).observe(panels[0].parentNode);
+            }} else {{ inView = true; playPanel(panels[0]); }}
           }})();
 
           // Témoignages : défilement horizontal continu + flèches
@@ -484,6 +613,19 @@ def render_home(lang: str, tt, lang_menu: str, pricing_html: str, site_url: str,
 # ----------------------------------------------------------------- textes (6 langues), fusionnés dans translations.py
 TEXTS: dict[str, dict[str, str]] = {
     "fr": {
+        "lp_d_connected": "Connecté",
+        "lp_d_followers": "Followers",
+        "lp_d_likes": "J'aime",
+        "lp_d_engagement": "Engagement",
+        "lp_d_hook": "Accroche",
+        "lp_d_rhythm": "Rythme",
+        "lp_d_flow": "Déroulé",
+        "lp_d_consistency": "Régularité",
+        "lp_d_hashtags": "Hashtags",
+        "lp_d_retention": "Rétention estimée",
+        "lp_d_duration": "Durée",
+        "lp_d_example": "Exemple",
+        "lp_d_demo_hook": "Tu veux créer des vidéos d'histoires virales capables de faire des millions de vues sur TikTok, YouTube, Facebook et Instagram. Mais tu ne sais pas par où commencer ? C'est fini.",
         "lp_script_pitch": "Tu veux créer des vidéos d'histoires virales capables de faire des millions de vues sur TikTok, YouTube, Facebook et Instagram. Mais tu ne sais pas par où commencer ? C'est fini. Avec la formation complète de tiktok kache, tu vas apprendre étape par étape à écrire des scripts de vidéos captivants et émotionnels, créer une voix-off réaliste et engageante, à animer et à monter rapidement. Et ce n'est pas tout. Dans cette formation, tu vas apprendre aussi à créer un compte TikTok et une chaîne YouTube monétisée pour rapidement publier tes contenus afin d'atteindre vite la monétisation. En bonus, avec Wil App, tu analyses ton compte et tes vidéos, et l'IA écrit tes scripts pour que chaque histoire décolle. Lance-toi dès aujourd'hui.",
         "lp_cta_try": "Essayer gratuitement",
         "lp_features_title": "Tout ce qu'il te faut pour créer des vidéos TikTok qui marchent",
@@ -497,6 +639,19 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Scène",
     },
     "en": {
+        "lp_d_connected": "Connected",
+        "lp_d_followers": "Followers",
+        "lp_d_likes": "Likes",
+        "lp_d_engagement": "Engagement",
+        "lp_d_hook": "Hook",
+        "lp_d_rhythm": "Pacing",
+        "lp_d_flow": "Flow",
+        "lp_d_consistency": "Consistency",
+        "lp_d_hashtags": "Hashtags",
+        "lp_d_retention": "Estimated retention",
+        "lp_d_duration": "Duration",
+        "lp_d_example": "Example",
+        "lp_d_demo_hook": "Do you want to create viral story videos that can reach millions of views on TikTok, YouTube, Facebook and Instagram? But you don't know where to start? That's over.",
         "lp_script_pitch": "Do you want to create viral story videos that can reach millions of views on TikTok, YouTube, Facebook and Instagram? But you don't know where to start? That's over. With the complete tiktok kache training, you'll learn step by step how to write captivating, emotional video scripts, create a realistic and engaging voice-over, and animate and edit quickly. And that's not all. In this training, you'll also learn how to create a TikTok account and a monetized YouTube channel so you can publish your content fast and reach monetization quickly. As a bonus, with Wil App you analyze your account and your videos, and the AI writes your scripts so every story takes off. Start today.",
         "lp_cta_try": "Try it for free",
         "lp_features_title": "Everything you need to create TikTok videos that work",
@@ -510,6 +665,19 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Scene",
     },
     "de": {
+        "lp_d_connected": "Verbunden",
+        "lp_d_followers": "Follower",
+        "lp_d_likes": "Likes",
+        "lp_d_engagement": "Engagement",
+        "lp_d_hook": "Hook",
+        "lp_d_rhythm": "Tempo",
+        "lp_d_flow": "Ablauf",
+        "lp_d_consistency": "Regelmäßigkeit",
+        "lp_d_hashtags": "Hashtags",
+        "lp_d_retention": "Geschätzte Sehdauer",
+        "lp_d_duration": "Dauer",
+        "lp_d_example": "Beispiel",
+        "lp_d_demo_hook": "Du willst virale Story-Videos erstellen, die auf TikTok, YouTube, Facebook und Instagram Millionen von Aufrufen erreichen können? Aber du weißt nicht, wo du anfangen sollst? Das ist vorbei.",
         "lp_script_pitch": "Du willst virale Story-Videos erstellen, die auf TikTok, YouTube, Facebook und Instagram Millionen von Aufrufen erreichen können? Aber du weißt nicht, wo du anfangen sollst? Das ist vorbei. Mit der kompletten tiktok-kache-Schulung lernst du Schritt für Schritt, fesselnde und emotionale Videoskripte zu schreiben, eine realistische und ansprechende Voice-over zu erstellen und schnell zu animieren und zu schneiden. Und das ist noch nicht alles. In dieser Schulung lernst du auch, ein TikTok-Konto und einen monetarisierten YouTube-Kanal zu erstellen, um deine Inhalte schnell zu veröffentlichen und rasch die Monetarisierung zu erreichen. Als Bonus analysierst du mit Wil App dein Konto und deine Videos, und die KI schreibt deine Skripte, damit jede Geschichte durchstartet. Leg noch heute los.",
         "lp_cta_try": "Kostenlos testen",
         "lp_features_title": "Alles, was du brauchst, um TikTok-Videos zu erstellen, die funktionieren",
@@ -523,6 +691,19 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Szene",
     },
     "es": {
+        "lp_d_connected": "Conectado",
+        "lp_d_followers": "Seguidores",
+        "lp_d_likes": "Me gusta",
+        "lp_d_engagement": "Interacción",
+        "lp_d_hook": "Gancho",
+        "lp_d_rhythm": "Ritmo",
+        "lp_d_flow": "Desarrollo",
+        "lp_d_consistency": "Regularidad",
+        "lp_d_hashtags": "Hashtags",
+        "lp_d_retention": "Retención estimada",
+        "lp_d_duration": "Duración",
+        "lp_d_example": "Ejemplo",
+        "lp_d_demo_hook": "¿Quieres crear vídeos de historias virales capaces de conseguir millones de visualizaciones en TikTok, YouTube, Facebook e Instagram? Pero no sabes por dónde empezar. Se acabó.",
         "lp_script_pitch": "¿Quieres crear vídeos de historias virales capaces de conseguir millones de visualizaciones en TikTok, YouTube, Facebook e Instagram? Pero no sabes por dónde empezar. Se acabó. Con la formación completa de tiktok kache, aprenderás paso a paso a escribir guiones de vídeo cautivadores y emocionales, a crear una voz en off realista y atractiva, y a animar y editar rápidamente. Y eso no es todo. En esta formación también aprenderás a crear una cuenta de TikTok y un canal de YouTube monetizado para publicar tus contenidos rápidamente y alcanzar pronto la monetización. Como extra, con Wil App analizas tu cuenta y tus vídeos, y la IA escribe tus guiones para que cada historia despegue. Empieza hoy mismo.",
         "lp_cta_try": "Probar gratis",
         "lp_features_title": "Todo lo que necesitas para crear vídeos de TikTok que funcionan",
@@ -536,6 +717,19 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Escena",
     },
     "pt": {
+        "lp_d_connected": "Conectado",
+        "lp_d_followers": "Seguidores",
+        "lp_d_likes": "Gostos",
+        "lp_d_engagement": "Interação",
+        "lp_d_hook": "Gancho",
+        "lp_d_rhythm": "Ritmo",
+        "lp_d_flow": "Desenvolvimento",
+        "lp_d_consistency": "Regularidade",
+        "lp_d_hashtags": "Hashtags",
+        "lp_d_retention": "Retenção estimada",
+        "lp_d_duration": "Duração",
+        "lp_d_example": "Exemplo",
+        "lp_d_demo_hook": "Queres criar vídeos de histórias virais capazes de atingir milhões de visualizações no TikTok, YouTube, Facebook e Instagram? Mas não sabes por onde começar? Acabou.",
         "lp_script_pitch": "Queres criar vídeos de histórias virais capazes de atingir milhões de visualizações no TikTok, YouTube, Facebook e Instagram? Mas não sabes por onde começar? Acabou. Com a formação completa do tiktok kache, vais aprender passo a passo a escrever roteiros de vídeo cativantes e emocionais, a criar uma voz off realista e envolvente, e a animar e editar rapidamente. E não é tudo. Nesta formação, vais aprender também a criar uma conta de TikTok e um canal de YouTube monetizado para publicar os teus conteúdos depressa e chegar rapidamente à monetização. Como bónus, com o Wil App analisas a tua conta e os teus vídeos, e a IA escreve os teus roteiros para que cada história descole. Começa hoje mesmo.",
         "lp_cta_try": "Experimentar grátis",
         "lp_features_title": "Tudo o que precisas para criar vídeos de TikTok que funcionam",
@@ -549,6 +743,19 @@ TEXTS: dict[str, dict[str, str]] = {
         "lp_mock_scene": "Cena",
     },
     "it": {
+        "lp_d_connected": "Connesso",
+        "lp_d_followers": "Follower",
+        "lp_d_likes": "Mi piace",
+        "lp_d_engagement": "Engagement",
+        "lp_d_hook": "Hook",
+        "lp_d_rhythm": "Ritmo",
+        "lp_d_flow": "Svolgimento",
+        "lp_d_consistency": "Regolarità",
+        "lp_d_hashtags": "Hashtag",
+        "lp_d_retention": "Retention stimata",
+        "lp_d_duration": "Durata",
+        "lp_d_example": "Esempio",
+        "lp_d_demo_hook": "Vuoi creare video di storie virali capaci di raggiungere milioni di visualizzazioni su TikTok, YouTube, Facebook e Instagram? Ma non sai da dove iniziare? Basta.",
         "lp_script_pitch": "Vuoi creare video di storie virali capaci di raggiungere milioni di visualizzazioni su TikTok, YouTube, Facebook e Instagram? Ma non sai da dove iniziare? Basta. Con la formazione completa di tiktok kache imparerai passo dopo passo a scrivere script video avvincenti ed emozionanti, a creare una voce fuori campo realistica e coinvolgente, e ad animare e montare rapidamente. E non è tutto. In questa formazione imparerai anche a creare un account TikTok e un canale YouTube monetizzato per pubblicare i tuoi contenuti velocemente e raggiungere presto la monetizzazione. Come bonus, con Wil App analizzi il tuo account e i tuoi video, e l'IA scrive i tuoi script perché ogni storia decolli. Inizia oggi stesso.",
         "lp_cta_try": "Prova gratis",
         "lp_features_title": "Tutto ciò che serve per creare video TikTok che funzionano",
