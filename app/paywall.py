@@ -1109,10 +1109,13 @@ async def subscribe_done(request: Request, to: str = "", n: int = 0, poll: str =
     if n >= 15:  # ~1 minute sans abonnement trouvé : on arrête d'attendre et on explique
         retry = f"/subscribe/done?to={quote(back, safe='')}&n=0"
         signin = f"/auth/whop/login?to={quote(retry, safe='')}"
+        # Payé par mobile money (SasPay) ? Ce compte n'existe pas chez Whop : on se connecte avec un code reçu par e-mail.
+        email_login = (f'<p><a href="/login/code?to={quote(back, safe="")}">✉️ {t(lang, "pw_login_email")}</a></p>'
+                       if _mobile_login_offered() else "")
         return HTMLResponse(
             f"""{head}</head><body><div class="wrap"><a class="brand" href="/"><img src="/static/logo-mark.png" alt="" width="34" height="34">Wil App</a><div class="card c"><h1>{t(lang, "pw_not_found_title")}</h1>
 <p>{t(lang, "pw_not_found_sub")}</p><a class="btn" href="{retry}">{t(lang, "pw_retry")}</a>
-<p><a href="{signin}">{t(lang, "pw_signin_whop")}</a></p><p><a href="{back}">{t(lang, "pw_back_app")}</a></p></div></div></body></html>"""
+<p><a href="{signin}">{t(lang, "pw_signin_whop")}</a></p>{email_login}<p><a href="{back}">{t(lang, "pw_back_app")}</a></p></div></div></body></html>"""
         )
     poll_url = f"/subscribe/done?poll=1&to={quote(back, safe='')}"
     fallback = f"/subscribe/done?to={quote(back, safe='')}&n=15"
